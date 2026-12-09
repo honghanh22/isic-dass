@@ -252,6 +252,7 @@ def probe(cfg: Config, model: str, n_majority: int = 1000) -> pd.DataFrame:
         for w in weights:
             net, _, preprocess = build_model(model, cfg.classifier)
             net.load_weights(str(w))
+            net.compile(jit_compile=getattr(net, "_dass_jit_compile", "auto"))  # Swin/ViT: không XLA
             for k, paths in sets.items():
                 ds = paths_dataset(paths, cfg.classifier.size, ctx.channels, preprocess, cfg.classifier.batch_size)
                 probs[k].append(net.predict(ds, verbose=0).ravel())

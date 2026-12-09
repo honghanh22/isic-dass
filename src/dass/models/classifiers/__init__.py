@@ -52,17 +52,16 @@ def _keras_hub(preset_attr: str):
         preset = getattr(cfg, preset_attr)
         backbone = keras_hub.models.Backbone.from_preset(preset)
         converter = keras_hub.layers.ImageConverter.from_preset(preset)
-        # Resize có antialias dùng op ScaleAndTranslate, không có kernel XLA trên GPU -> lỗi khi Keras jit_compile.
-        # Ảnh vào đã đúng kích thước preset (224) nên resize gần như đồng nhất: tắt antialias không đổi kết quả
-        # (đã kiểm tra: chênh lệch tối đa 0,0 trên preset Swin-T 224).
-        if getattr(converter, "resizing", None) is not None:
-            converter.resizing.antialias = False
         inputs =tf.keras.Input(shape=(image_size, image_size, 3))
         x = backbone(converter(inputs), training=False)
         x = layers.GlobalAveragePooling2D()(x) if len(x.shape) == 4 else layers.GlobalAveragePooling1D()(x)
         x = layers.Dropout(dropout)(x)
         outputs = layers.Dense(1, activation="sigmoid", dtype="float32")(x)
-        return tf.keras.Model(inputs, outputs), backbone, (lambda t: tf.cast(t, tf.float32))
+        model = tf.keras.Model(inputs, outputs)
+        # Bộ chuyển ảnh KerasHub resize bằng op không có kernel XLA trên GPU (ScaleAndTranslate, ResizeBicubic)
+        # -> trainer compile model này với jit_compile=False (không đổi phép tính, chỉ không dịch XLA).
+        model._dass_jit_compile = False
+        return model, backbone, (lambda t: tf.cast(t, tf.float32))
 
     return build
 

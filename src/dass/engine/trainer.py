@@ -92,13 +92,14 @@ def fit_two_stage(model, base, train_ds, val_ds, *, clf: ClassifierConfig, class
                                         steps_per_epoch=steps_per_epoch)
     base.trainable = False
     model.compile(optimizer=tf.keras.optimizers.AdamW(clf.head_lr), loss="binary_crossentropy",
-                  metrics=training_metrics(with_pr_auc))
+                  jit_compile=getattr(model, "_dass_jit_compile", "auto"), metrics=training_metrics(with_pr_auc))
     head = model.fit(train_ds, validation_data=val_ds, epochs=head_epochs, class_weight=class_weight,
                      steps_per_epoch=steps_per_epoch, verbose=2)
 
     base.trainable = True
     model.compile(optimizer=tf.keras.optimizers.AdamW(clf.ft_lr, weight_decay=clf.weight_decay),
-                  loss="binary_crossentropy", metrics=training_metrics(with_pr_auc))
+                  loss="binary_crossentropy", jit_compile=getattr(model, "_dass_jit_compile", "auto"),
+                  metrics=training_metrics(with_pr_auc))
     ckpt_path.parent.mkdir(parents=True, exist_ok=True)
     callbacks = [
         tf.keras.callbacks.EarlyStopping(monitor=clf.monitor, mode="max", patience=clf.early_stop_patience),
@@ -124,7 +125,7 @@ def _fit_two_stage_resumable(model, base, train_ds, val_ds, *, clf: ClassifierCo
 
     base.trainable = False
     model.compile(optimizer=tf.keras.optimizers.AdamW(clf.head_lr), loss="binary_crossentropy",
-                  metrics=training_metrics(with_pr_auc))
+                  jit_compile=getattr(model, "_dass_jit_compile", "auto"), metrics=training_metrics(with_pr_auc))
     model.optimizer.build(model.trainable_variables)   # tạo biến optimizer trước -> BackupAndRestore nạp lại được
     if head_done.exists():
         model.load_weights(str(head_done))
@@ -137,7 +138,8 @@ def _fit_two_stage_resumable(model, base, train_ds, val_ds, *, clf: ClassifierCo
 
     base.trainable = True
     model.compile(optimizer=tf.keras.optimizers.AdamW(clf.ft_lr, weight_decay=clf.weight_decay),
-                  loss="binary_crossentropy", metrics=training_metrics(with_pr_auc))
+                  loss="binary_crossentropy", jit_compile=getattr(model, "_dass_jit_compile", "auto"),
+                  metrics=training_metrics(with_pr_auc))
     model.optimizer.build(model.trainable_variables)
     best = ResumableBest(clf.monitor, clf.early_stop_patience, ckpt_path, resume_dir / "ft_state.json")
     ft_done = resume_dir / "ft_done"
