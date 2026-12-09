@@ -5,6 +5,8 @@
     rc-select   (CPU) gate + TMU + RDC + lazy greedy cho 6 cách chọn -> rc_selections/<tên>.json
     rc-search   (GPU) dò tuần tự trên VAL: η (RDC-only) -> μ (TMU-only) -> (σ, α) (DASS-RC); khoá rc_params.json
     rc-train    (GPU) train Imbalanced, ROS và 6 cách chọn (sampler lớp × nguồn) với tham số đã khoá
+    rc-hard     (GPU) A7 (khai báo 09/12/2026, sau kết quả A0–A6): độ khó ảnh thật bằng B0 dự đoán chéo k-fold trên
+                train -> dò ρ trên VAL (giữ η, μ, σ, α của A6) -> train A7
 
 K_c = N_c (số ảnh thật train lớp c). Mọi cách chọn dùng chung ℰ_c và cùng ngân sách khả thi.
 """
@@ -14,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import math
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -24,6 +27,7 @@ from ...data.variants import VariantSpec, assert_clean_eval_sets, oversample_ind
 from ...selection import IMBALANCED, OVERSAMPLE
 from ...selection.rc import (
     RC_DASS,
+    RC_DASS_HARD,
     RC_RDC,
     RC_SELECTION_METHODS,
     RC_TMU,
@@ -164,7 +168,8 @@ def params_tag(p: RCParams) -> str:
 
 
 def select(cfg: Config, params: RCParams | None = None, methods: tuple[str, ...] = RC_SELECTION_METHODS,
-           name: str = "final", ctx: Context | None = None) -> Path:
+           name: str = "final", ctx: Context | None = None,
+           difficulty: dict[str, np.ndarray] | None = None) -> Path:
     """Chọn ảnh cho mỗi lớp; ghi rc_selections/<name>.json = {"selections": {cách: {lớp: [tên]}}, "meta": …}."""
     ctx = ctx or Context.create(cfg, "rc-select")
     layout, classes = ctx.layout, cfg.data.class_names
@@ -188,7 +193,7 @@ def select(cfg: Config, params: RCParams | None = None, methods: tuple[str, ...]
         res = select_class(pool_emb=cache[f"{c}__pool_feat"], pool_logit=cache[f"{c}__pool_logit"],
                            real_emb=cache[f"{c}__real_feat"], real_logit=cache[f"{c}__real_logit"],
                            cls=ctx.class_idx(c), nc_keep=keep, k_target=k[c], params=params, seed=cfg.seed,
-                           methods=methods)
+                           methods=methods, real_difficulty=None if difficulty is None else difficulty[c])
         for m in methods:
             sel[m][c] = [names[i] for i in res.selections[m]]
         meta["classes"][c] = {"K_c": k[c], "pool": len(names), "after_nc": int(keep.sum()),
@@ -216,7 +221,7 @@ def _specs(ctx: Context, selection_file: Path, methods: list[str], suffix: str =
         n_extra = b.n_real[b.majority] - b.n_real[b.minority]
         specs[OVERSAMPLE] = VariantSpec(extra_real=[real_min[i] for i in oversample_indices(len(real_min), n_extra,
                                                                                              cfg.seed)])
-    rc_methods = [m for m in methods if m in RC_SELECTION_METHODS]
+    rc_methods = [m for m in methods if m in RC_SELECTION_METHODS or m == RC_DASS_HARD]
     if rc_methods:
         saved = read_json(selection_file)["selections"]
         sizes = pool_size(ctx, cfg.rc.pool_mult)
@@ -307,3 +312,99 @@ def search(cfg: Config) -> RCParams:
                                               "coverage": "facility+log"})
     log.info("Đã khoá tham số DASS-RC: %s -> %s", params_tag(p), layout.rc_params_json)
     return p
+
+
+# ---------------------------------------------------------------------------------------------- rc-hard (A7)
+def difficulty(cfg: Config, ctx: Context) -> dict[str, np.ndarray]:
+    """d(x) = −log p(đúng lớp) của B0 dự đoán CHÉO k-fold, chỉ trên ảnh thật TRAIN (val chỉ để chọn epoch của từng
+    fold, không dự đoán test). Thứ tự = split[c]["train"] = thứ tự ảnh thật trong rc_cache.npz."""
+    from sklearn.model_selection import StratifiedKFold
+
+    from ...data.variants import variant_tag
+    from ...engine.trainer import run_experiments
+    from ...models.classifiers import resolve_model_name
+
+    layout, rc, classes = ctx.layout, cfg.rc, cfg.data.class_names
+    if layout.rc_difficulty_npz.exists():
+        with np.load(layout.rc_difficulty_npz) as z:
+            return {c: z[c] for c in classes}
+    model, seed = resolve_model_name(rc.search_model), rc.search_seed
+    items = [(c, f) for c in classes for f in ctx.split[c]["train"]]
+    labels = [ctx.class_idx(c) for c, _ in items]
+    folds = StratifiedKFold(rc.difficulty_folds, shuffle=True, random_state=cfg.seed)
+    prob: dict[tuple[str, str], float] = {}
+    for k, (_, held_idx) in enumerate(folds.split(np.zeros(len(items)), labels)):
+        held = [items[i] for i in held_idx]
+        held_set = set(held)
+        split_k = {c: {**parts, "train": [f for f in parts["train"] if (c, f) not in held_set]}
+                   for c, parts in ctx.split.items()}
+        held_paths = {c: [str(layout.train_pp / c / f) for cc, f in held if cc == c] for c in classes}
+        tag = f"{IMBALANCED}__cv{k}"
+        variants = prepare_variants(layout.variants, layout.train_pp, split_k, ctx.budget.minority,
+                                    {tag: VariantSpec()}, rc.pool_mult)
+        assert_clean_eval_sets(variants, layout.test_pp, classes)
+        run_experiments(cfg, layout, model, variants, [seed], ctx.channels, train_real=held_paths,
+                        pred_dir=layout.rc_difficulty_dir, predict_test=False)
+        with np.load(layout.rc_difficulty_dir / f"{model}__{variant_tag(tag, rc.pool_mult)}__s{seed}.npz") as d:
+            p_held = d["p_train"]
+        order = [(c, Path(x).name) for c in classes for x in held_paths[c]]
+        if len(order) != len(p_held):
+            raise RuntimeError(f"fold {k}: {len(p_held)} dự đoán cho {len(order)} ảnh")
+        prob.update({key: float(v) for key, v in zip(order, p_held)})
+    out = {}
+    for c in classes:
+        p = np.array([prob[(c, f)] for f in ctx.split[c]["train"]])
+        p_true = p if ctx.class_idx(c) == 1 else 1.0 - p
+        out[c] = -np.log(np.clip(p_true, 1e-6, 1.0))
+        log.info("Độ khó lớp %s: trung vị %.3f | P95 %.3f | sai (p_đúng < 0,5) %.1f %%", c, np.median(out[c]),
+                 np.percentile(out[c], 95), 100 * np.mean(p_true < 0.5))
+    np.savez(layout.rc_difficulty_npz, **out)
+    return out
+
+
+def hard(cfg: Config, model: str, seeds: list[int] | None = None) -> None:
+    """A7: độ khó -> dò ρ (hoà -> ρ nhỏ hơn, gần A6) trên VAL -> chọn + train A7 với ρ đã khoá."""
+    from ...data.variants import variant_tag
+    from ...models.classifiers import resolve_model_name
+
+    ctx = Context.create(cfg, f"rc-hard:{model}")
+    init_tensorflow(cfg)
+    layout, rc = ctx.layout, cfg.rc
+    if not layout.rc_params_json.exists():
+        raise RuntimeError(f"Chưa khoá tham số A6 ({layout.rc_params_json}) -> chạy `dass rc-search` trước")
+    diff = difficulty(cfg, ctx)
+    # độ khó phải cùng thứ tự với ảnh thật trong rc_cache.npz (trọng số gán theo vị trí)
+    with np.load(layout.rc_cache_npz, allow_pickle=False) as cache:
+        cached = [str(n) for n in cache["train_names"]]
+    expected = [f"{c}/{f}" for c in cfg.data.class_names for f in ctx.split[c]["train"]]
+    if cached != expected or any(len(diff[c]) != len(ctx.split[c]["train"]) for c in cfg.data.class_names):
+        raise RuntimeError("Thứ tự ảnh thật trong rc_cache.npz khác split hiện tại -> không gán được độ khó")
+    base = locked_params(cfg, layout)
+    saved = read_json(layout.rc_hard_json)
+    if saved:
+        rho = float(saved["rho"])
+        log.info("Đã khoá ρ = %g (%s)", rho, layout.rc_hard_json)
+    else:
+        s_model, s_seed = resolve_model_name(rc.search_model), rc.search_seed
+        best, best_ap, rows = None, -np.inf, []
+        for r in sorted(rc.rho_grid):
+            cand = replace(base, rho=float(r))
+            suffix = f"__rho_rho{r:g}"
+            vtag = variant_tag(f"{RC_DASS_HARD}{suffix}", rc.pool_mult)
+            if not (layout.rc_search_pred_dir / f"{s_model}__{vtag}__s{s_seed}.npz").exists():
+                sel = select(cfg, cand, (RC_DASS_HARD,), f"search__rho__rho{r:g}", ctx=ctx, difficulty=diff)
+                _train(cfg, ctx, s_model, [s_seed], _specs(ctx, sel, [RC_DASS_HARD], suffix),
+                       pred_dir=layout.rc_search_pred_dir, predict_test=False)
+            ap = _val_ap(layout.rc_search_pred_dir, s_model, vtag, s_seed)
+            log.info("[rho] ρ = %g -> val AP = %.4f", r, ap)
+            rows.append({"phase": "rho", "method": RC_DASS_HARD, **cand.__dict__, "val_ap": ap})
+            if ap > best_ap:
+                best, best_ap = float(r), ap
+        save_metrics(layout, "rc_hard_search", pd.DataFrame(rows))
+        write_json_atomic(layout.rc_hard_json, {"rho": best, "val_ap": best_ap, "rho_grid": list(rc.rho_grid),
+                                                "difficulty_folds": rc.difficulty_folds, "clip_percentile": 95.0,
+                                                "search_model": s_model, "search_seed": s_seed})
+        rho = best
+        log.info("Khoá ρ = %g (val AP = %.4f) -> %s", rho, best_ap, layout.rc_hard_json)
+    sel = select(cfg, replace(base, rho=rho), (RC_DASS_HARD,), "final_hard", ctx=ctx, difficulty=diff)
+    _train(cfg, ctx, model, seeds or cfg.classifier.seeds, _specs(ctx, sel, [RC_DASS_HARD]))

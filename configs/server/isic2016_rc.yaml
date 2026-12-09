@@ -23,11 +23,13 @@ evaluation:
     - [A6_dass_rc, A3_tmu_poolcov]
     - [A6_dass_rc, A4_maxmargin_rdc]
     - [A6_dass_rc, A2_rdc]
+    - [A7_dass_rc_hard, A6_dass_rc]   # A7 (sau kết quả A0–A6): họ Holm riêng "post_hoc"
   # RQ1–RQ3 (khai báo trước): Holm riêng cho họ này
   primary_comparisons:
     - [A6_dass_rc, A1_tmu]
     - [A6_dass_rc, A3_tmu_poolcov]
     - [A6_dass_rc, A4_maxmargin_rdc]
+  post_hoc_methods: [A7_dass_rc_hard]
   method_labels:
     B0_imbalanced: Imbalanced
     B2_ros: ROS
@@ -37,6 +39,7 @@ evaluation:
     A3_tmu_poolcov: TMU + pool coverage
     A4_maxmargin_rdc: Max-margin + RDC
     A6_dass_rc: DASS-RC (Ours)
+    A7_dass_rc_hard: DASS-RC + trọng số độ khó (A7)
   result_tables:
     comparison:
       B0_imbalanced: Imbalanced

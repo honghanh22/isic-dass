@@ -283,3 +283,17 @@ def test_split_auc_table_side_by_side():
     assert t["Train − Test"].iloc[0] == "+0.170"
     old = runs.assign(train_roc_auc=float("nan"))                       # .npz cũ không có p_train
     assert reporting.split_auc_table(old)["Train − Test"].iloc[0] == "–"
+
+
+def test_post_hoc_family_does_not_change_reported_p_holm():
+    import pandas as pd
+
+    from dass.evaluation.aggregate import add_holm, mark_family
+
+    base = pd.DataFrame({"model": "m", "k": 3.0, "method": ["A6", "A6", "A1"], "vs": ["A1", "A0", "B0"],
+                         "p_value": [0.04, 0.03, 0.02]})
+    late = pd.DataFrame({"model": "m", "k": 3.0, "method": ["A7", "A7"], "vs": ["A6", "B0"], "p_value": [0.01, 0.5]})
+    before = add_holm(mark_family(base, [["A6", "A1"]], ["A7"]))
+    after = add_holm(mark_family(pd.concat([base, late], ignore_index=True), [["A6", "A1"]], ["A7"]))
+    assert after.loc[after.method == "A7", "family"].eq("post_hoc").all()
+    pd.testing.assert_series_equal(before["p_holm"], after["p_holm"].iloc[:3], check_names=False)

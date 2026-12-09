@@ -4,6 +4,17 @@ Thiết kế theo thuyết minh đề tài ngày 13/11/2026. Code: [selection/rc
 [pipeline/stages/rc.py](../src/dass/pipeline/stages/rc.py). Config: [configs/_base_/rc.yaml](../configs/_base_/rc.yaml),
 [configs/server/isic2016_rc.yaml](../configs/server/isic2016_rc.yaml).
 
+## 0. Mục tiêu chọn ảnh
+
+Mục tiêu KHÔNG phải chọn các ảnh sinh khác nhau nhất, mà chọn ảnh **khác biệt có ích**: ảnh mang thêm thông tin, đại
+diện cho dữ liệu thật, đồng thời đúng nhãn và phù hợp về mặt bệnh học. Ba tiêu chí và thành phần đang đảm nhận:
+
+| Tiêu chí | Thành phần hiện tại | Mức đáp ứng (audit §5.2) |
+|---|---|---|
+| Đúng nhãn, phù hợp bệnh học | NC (loại bản sao) + gate E_d (m_c ≥ 0) | Một phần: "đúng" theo E_d, mà E_d có đường tắt (viền tròn đen của ống soi da, ISIC); chưa có xác minh độc lập hay của bác sĩ |
+| Đại diện cho dữ liệu thật | RDC, mốc là ảnh thật train | Một phần: phủ tốt hơn max-margin nhưng chỉ ngang chọn ngẫu nhiên (đo trên Inception-v3) |
+| Có thêm thông tin | TMU (gián tiếp); A7 (§5.3) | Gián tiếp, chưa đo trực tiếp: TMU loại ảnh quá dễ, nhưng tâm μ là margin "điển hình" của ảnh thật chứ không phải chỗ classifier còn yếu; RDC coi mọi ảnh thật như nhau. A6 bỏ gần hết vùng margin thấp. A7 thêm tín hiệu độ khó |
+
 ## 1. Phương pháp so sánh (8 cấu hình)
 
 | Mã | Cấu hình | Bảng |
@@ -63,7 +74,64 @@ trên đúng backbone + seed của kết quả đầu tiên nên kết quả đ�
 - Paired bootstrap ΔAP (2.000 lần, phân tầng theo lớp, lấy mẫu theo ẢNH — chưa theo bệnh nhân / WSI), Holm riêng cho
   RQ1–RQ3.
 
-## 5. Lệnh
+## 5. Kết quả giai đoạn 1 và audit (ConvNeXt-T, seed 2026)
+
+### 5.1 Test AP
+
+| | B0 | B2 | A0 | A1 | A2 | A3 | A4 | A6 |
+|---|---|---|---|---|---|---|---|---|
+| ISIC (148 ảnh dương train) | 0,542 | 0,543 | 0,516 | 0,520 | 0,469 | 0,551 | 0,486 | **0,553** |
+| RSNA (1.059) | 0,414 | 0,403 | 0,411 | 0,415 | **0,425** | 0,423 | 0,418 | 0,416 |
+| PCam (3.002) | **0,882** | 0,881 | 0,868 | 0,873 | 0,879 | 0,875 | **0,882** | 0,880 |
+
+ΔAP của A6 (p sau Holm cho RQ1–RQ3): ISIC vs A4 +0,067 (p = 0,003), vs A1 +0,033 (0,076); PCam vs A0 +0,012 (khám
+phá, 0,020); còn lại không có ý nghĩa. Tham số khoá: ISIC η 2, μ P50, σ 2, α 0,25; RSNA η 0,5, μ P50, σ 1, α 0,5;
+PCam η 0,5, μ P75, σ 1, α 0,5. Lợi ích của ảnh sinh giảm khi lớp thiểu số có nhiều ảnh thật hơn.
+
+### 5.2 Audit tập chọn (lớp dương, A0 / A4 / A6 trên cùng ℰ_c; làm SAU khi xem kết quả test)
+
+- **Phân bố margin** (ba vùng chia đều theo phân vị margin của ℰ_c): A4 gần như không lấy vùng thấp (ISIC 2 %,
+  RSNA 0,5 %); A6 dồn vào vùng giữa (RSNA 75 %, vùng thấp 4 %), trong khi 54 % (ISIC) và 41 % (RSNA) ảnh dương thật
+  nằm ở vùng thấp. Gate còn loại mọi ảnh sinh có m < 0, trong khi khoảng 20–30 % ảnh dương thật có m < 0.
+- **Đường tắt viền tròn đen (ISIC)**: ảnh thật malignant 8 %, benign 3 %; ứng viên GAN vùng margin cao 27 % (vùng
+  thấp, giữa 6 %); A4 chọn 16 %, A6 9 %, A0 11 %. E_d gán margin cao cho viền đen; max-margin khuếch đại tín hiệu này.
+- **Độ phủ ảnh thật k = 5, đo độc lập trên Inception-v3** (mốc: 200 lần chọn ngẫu nhiên K ảnh từ ℰ_c, khoảng
+  2,5–97,5 %): ISIC ngẫu nhiên 0,860 [0,797; 0,912], A4 0,777, A6 0,872; RSNA ngẫu nhiên 0,801 [0,779; 0,820],
+  A4 0,755, A6 0,780. Thứ tự giống trên E_d, nên không có thiên vị lớn do đo trên chính E_d.
+- **Chất lượng ảnh sinh lớp dương**: probe thật-vs-GAN trên E_d AUC 0,96–0,99; margin trung vị thật / GAN: ISIC
+  0,40 / −0,01, RSNA 1,64 / 1,27, PCam 5,00 / 1,99. GAN ISIC kém nhất nhưng là bộ duy nhất ảnh sinh có lợi.
+
+Script: [scripts/audit_inception_coverage.py](../scripts/audit_inception_coverage.py); số liệu ở
+`/data/honghanh/results/rc_audit/`.
+
+### 5.3 A7: DASS-RC + trọng số độ khó (khai báo 09/12/2026, TRƯỚC khi chạy A7)
+
+A7 được đặt ra SAU khi xem kết quả test của A0–A6 và audit §5.2, để nhắm trực tiếp tiêu chí "có thêm thông tin".
+
+- **Khác A6 đúng một chỗ**: trọng số ảnh thật trong RDC, w(x) = (1 − ρ)/N_c + ρ · d̃(x) / Σ d̃ (tính riêng từng lớp),
+  d̃ = min(d, P95(d)). Giữ nguyên NC, gate, TMU, η, μ, σ, α, λ đã khoá của A6. ρ = 0 cho đúng tập chọn của A6 (có test).
+  Ký hiệu ρ (không dùng β, vì β = 1 − α).
+- **Độ khó** d(x) = −log p(đúng lớp) của B0 (ConvNeXt-T, seed 2026, cùng giao thức B0) dự đoán chéo 5-fold phân tầng
+  CHỈ trên ảnh thật train; val chỉ để chọn epoch của từng fold, không dự đoán test. Các mô hình fold là mô hình phụ,
+  không phải B0 trong bảng kết quả.
+- **Dò ρ** ∈ {0,25; 0,5; 0,75} trên VAL (ConvNeXt-T, seed 2026); hoà -> ρ nhỏ hơn. Khoá ở `data/rc_hard.json`.
+- **Chỉ A7 dùng độ khó để chọn ảnh**; A0–A6 không đổi, không chạy lại (độ khó chỉ dùng để audit chúng).
+- **Giả thuyết**: A7 có AP cao hơn A6; theo Sorscher và cộng sự (2022), hiệu ứng rõ hơn khi dữ liệu thật nhiều
+  (RSNA, PCam) so với ISIC.
+- **Kiểm định**: ΔAP A7 vs A6, bootstrap ghép cặp; khám phá, KHÔNG thuộc họ Holm RQ1–RQ3.
+- **Không chỉnh A7 sau khi xem test** (ρ, cách đo độ khó, ngưỡng cắt P95).
+- **Thứ tự chạy** (người dùng chốt): ISIC, ConvNeXt-T, seed 2026 trước; quyết định chạy RSNA / PCam được đưa ra SAU
+  khi xem kết quả ISIC và phải nêu điều này khi báo cáo.
+- Chi phí thêm so với A6: 5 lần train B0 theo fold + 3 lần dò ρ.
+
+Lệnh: `dass -c configs/server/isic2016_rc.yaml rc-hard --model ConvNeXtTiny --seeds 2026`, rồi `evaluate`.
+
+### 5.4 Còn để ngỏ
+
+- Xác minh "phù hợp bệnh học" bằng một bộ kiểm tra độc lập với E_d và một mẫu ảnh chọn cho bác sĩ xem.
+- Gate vẫn loại mọi ảnh sinh có m < 0, nên A7 chỉ phủ được vùng SÁT ca khó nhất.
+
+## 6. Lệnh
 
 ```bash
 dass -c configs/server/isic2016_rc.yaml rc-prepare      # GPU: pool, NC, E_d -> rc_cache.npz

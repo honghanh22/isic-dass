@@ -160,3 +160,53 @@ def test_select_class_shortfall_reduces_budget():
                        nc_keep=np.ones(12, dtype=bool), k_target=6, params=RCParams(), seed=0)
     assert res.budget == 4 and res.shortfall == 2
     assert all(len(v) == 4 for v in res.selections.values())
+
+
+# ------------------------------------------------------------------------------------------------------------ A7
+def test_difficulty_weights_mix_and_clip():
+    from dass.selection.rc import difficulty_weights
+
+    d = np.array([0.0, 1.0, 1.0, 2.0, 100.0])
+    np.testing.assert_allclose(difficulty_weights(d, 0.0), np.full(5, 0.2))
+    w = difficulty_weights(d, 1.0)
+    assert w.sum() == pytest.approx(1.0) and w[0] == 0.0
+    big = difficulty_weights(np.r_[np.ones(99), 1000.0], 1.0)
+    assert big[-1] == pytest.approx(big[0])                # ngoại lai bị chặn ở P95 (= 1)
+    w5 = difficulty_weights(d, 0.5)
+    assert w5.sum() == pytest.approx(1.0) and (w5 > 0).all()
+    with pytest.raises(ValueError):
+        difficulty_weights(d, 1.5)
+    with pytest.raises(ValueError):
+        difficulty_weights(np.array([-1.0, 1.0]), 0.5)
+
+
+def _a7_inputs():
+    rng = np.random.default_rng(3)
+    real = np.r_[rng.normal([5, 0], 0.3, size=(20, 2)), rng.normal([-5, 0], 0.3, size=(20, 2))]
+    pool = np.r_[rng.normal([5, 0], 0.4, size=(40, 2)), rng.normal([-5, 0], 0.4, size=(40, 2))]
+    return dict(pool_emb=np.c_[pool, np.ones(80)], pool_logit=rng.normal(1.0, 0.5, 80),
+                real_emb=np.c_[real, np.ones(40)], real_logit=rng.normal(1.0, 0.5, 40), cls=1,
+                nc_keep=np.ones(80, dtype=bool), k_target=10, seed=0)
+
+
+def test_a7_rho_zero_equals_a6():
+    from dass.selection.rc import RC_DASS_HARD
+
+    kw = _a7_inputs()
+    res = select_class(**kw, params=RCParams(alpha=0.25, rho=0.0), methods=(RC_DASS, RC_DASS_HARD),
+                       real_difficulty=np.random.default_rng(1).random(40))
+    assert res.selections[RC_DASS_HARD] == res.selections[RC_DASS]
+
+
+def test_a7_moves_toward_hard_real_images():
+    from dass.selection.rc import RC_DASS_HARD
+
+    kw = _a7_inputs()
+    diff = np.r_[np.full(20, 5.0), np.full(20, 0.01)]     # ảnh thật cụm (+5, 0) khó, cụm (−5, 0) dễ
+    res = select_class(**kw, params=RCParams(alpha=0.0, rho=1.0), methods=(RC_DASS, RC_DASS_HARD),
+                       real_difficulty=diff)
+    pool_x = kw["pool_emb"][:, 0]
+    hard_share = lambda ids: np.mean(pool_x[ids] > 0)    # noqa: E731
+    assert hard_share(res.selections[RC_DASS_HARD]) > hard_share(res.selections[RC_DASS])
+    with pytest.raises(ValueError):
+        select_class(**kw, params=RCParams(rho=0.5), methods=(RC_DASS_HARD,))

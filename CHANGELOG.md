@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.4.0 — DASS-RC A7: RDC có trọng số theo độ khó ảnh thật (khai báo 09/12/2026, SAU kết quả A0–A6)
+Người dùng chốt: thêm A7, chạy trước ISIC + ConvNeXt-T + seed 2026. A0–A6 không đổi (kiểm chứng trên ISIC: tập chọn
+trùng `final.json`; bảng kiểm định tính lại trùng file đã báo cáo).
+- `selection/rc.py`: `difficulty_weights` (w = (1 − ρ)/N + ρ·d̃/Σd̃, d̃ chặn ở P95), phương pháp `A7_dass_rc_hard`
+  (tách khỏi `RC_SELECTION_METHODS`), `RCParams.rho` (mặc định 0 = A6).
+- `pipeline/stages/rc.py` + lệnh `rc-hard`: độ khó = −log p(đúng lớp) của B0 dự đoán chéo 5-fold chỉ trên ảnh thật
+  train (`data/rc_difficulty.npz`, mô hình fold ở `rc_difficulty_predictions/`), dò ρ ∈ {0,25; 0,5; 0,75} trên VAL
+  (hoà -> ρ nhỏ), khoá `data/rc_hard.json`, train A7.
+- Đánh giá: `evaluation.post_hoc_methods` -> so sánh có phương pháp đặt ra sau khi xem kết quả vào họ Holm riêng
+  `post_hoc`, không làm đổi p_holm đã báo cáo; cặp mới A7 vs A6.
+- Script audit `scripts/audit_inception_coverage.py`; `docs/METHOD_RC.md` §0 (mục tiêu chọn ảnh), §5 (kết quả, audit,
+  khai báo A7).
+
 ## 2.3.0 — DASS-RC: chọn ảnh sinh theo margin mục tiêu (TMU) + độ phủ ảnh thật (RDC)
 Theo thuyết minh 13/11/2026 (người dùng xác nhận). Code DASS cũ (M1–M6) giữ nguyên, mọi tuỳ chọn mới mặc định tắt.
 - `selection/rc.py`: NC (τ = Q_0.01 khoảng cách láng giềng gần nhất Inception-v3, nghi vấn chỉ loại sau xác minh),

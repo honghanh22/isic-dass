@@ -105,7 +105,8 @@ def subgroup_summary(runs: pd.DataFrame) -> pd.DataFrame:
 
 def subgroup_comparisons(probs: dict[RunKey, tuple], files: dict[RunKey, list[str]], attr: dict[str, str],
                          column: str, baseline: str, pairs: list[list[str]], n_boot: int, seed: int,
-                         primary: list[list[str]] | None = None) -> pd.DataFrame:
+                         primary: list[list[str]] | None = None,
+                         post_hoc: list[str] | tuple[str, ...] = ()) -> pd.DataFrame:
     """ΔAUC (vs baseline + các cặp bổ sung) trong từng nhóm; `p_holm` hiệu chỉnh trong mỗi model × k × nhóm."""
     parts = []
     for value in subgroup_values(files, attr):
@@ -118,7 +119,7 @@ def subgroup_comparisons(probs: dict[RunKey, tuple], files: dict[RunKey, list[st
             parts.append(cmp.assign(attribute=column, group=value))
     if not parts:
         return pd.DataFrame()
-    return add_holm(mark_family(pd.concat(parts, ignore_index=True), primary),
+    return add_holm(mark_family(pd.concat(parts, ignore_index=True), primary, post_hoc),
                     family=("model", "k", "attribute", "group"))
 
 

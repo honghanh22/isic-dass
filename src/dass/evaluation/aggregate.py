@@ -150,12 +150,22 @@ def _compare(model: str, k: float, method: str, lam: str, cur: dict[int, tuple],
             "delta_auc_seed_std": float(np.std(per_seed, ddof=1)) if len(per_seed) > 1 else float("nan")}
 
 
-def mark_family(cmp: pd.DataFrame, primary: list[list[str]] | None) -> pd.DataFrame:
-    """Cột `family`: "primary" nếu (method, vs) là giả thuyết chính khai báo trước, ngược lại "exploratory"."""
+def mark_family(cmp: pd.DataFrame, primary: list[list[str]] | None,
+                post_hoc: list[str] | tuple[str, ...] = ()) -> pd.DataFrame:
+    """Cột `family`: "primary" nếu (method, vs) là giả thuyết chính khai báo trước; "post_hoc" nếu một vế là phương
+    pháp đặt ra SAU khi xem kết quả (`post_hoc`) -> họ Holm riêng, không làm đổi p_holm của các so sánh đã báo cáo;
+    còn lại "exploratory"."""
     if cmp.empty:
         return cmp
     keys = {tuple(p) for p in (primary or [])}
-    return cmp.assign(family=["primary" if (m, v) in keys else "exploratory" for m, v in zip(cmp["method"], cmp["vs"])])
+    late = set(post_hoc)
+
+    def fam(m: str, v: str) -> str:
+        if (m, v) in keys:
+            return "primary"
+        return "post_hoc" if m in late or v in late else "exploratory"
+
+    return cmp.assign(family=[fam(m, v) for m, v in zip(cmp["method"], cmp["vs"])])
 
 
 def add_holm(cmp: pd.DataFrame, family: list[str] | tuple[str, ...] = ("model", "k")) -> pd.DataFrame:

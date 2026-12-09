@@ -77,6 +77,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--seeds", type=int, nargs="+", help="mặc định: classifier.seeds")
     p.add_argument("--methods", nargs="+", help="mặc định: B0_imbalanced B2_ros A0_random … A6_dass_rc")
 
+    p = sub.add_parser("rc-hard", help="DASS-RC A7: độ khó (B0 k-fold trên train) -> dò ρ trên VAL -> train A7")
+    p.add_argument("--model", required=True, help=f"một trong {', '.join(MODEL_NAMES)}")
+    p.add_argument("--seeds", type=int, nargs="+", help="mặc định: classifier.seeds")
+
     p = sub.add_parser("evaluate", help="metric phân loại + KID/FID (Inception-v3) + bootstrap -> metrics/")
     p.add_argument("--skip-generative", action="store_true", help="bỏ phần KID / FID (không cần GPU)")
 
@@ -211,6 +215,8 @@ def main(argv: list[str] | None = None) -> None:
             print(rc.select(cfg))
         elif cmd == "rc-search":
             rc.search(cfg)
+        elif cmd == "rc-hard":
+            rc.hard(cfg, args.model, args.seeds)
         else:
             rc.train(cfg, args.model, args.seeds, args.methods)
     elif cmd == "evaluate":

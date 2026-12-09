@@ -18,3 +18,6 @@ rc:
   alpha_grid: [0.25, 0.5, 0.75]
   search_model: ConvNeXtTiny
   search_seed: 2026
+  # A7 (khai báo 09/12/2026, sau kết quả A0–A6): RDC có trọng số theo độ khó ảnh thật, giữ η, μ, σ, α của A6
+  rho_grid: [0.25, 0.5, 0.75]   # w(x) = (1 − ρ)/N + ρ·d(x)/Σd; dò trên VAL, hoà -> ρ nhỏ hơn
+  difficulty_folds: 5           # d(x) = −log p(đúng lớp) của B0 dự đoán chéo k-fold, chỉ ảnh thật train

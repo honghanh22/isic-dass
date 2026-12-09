@@ -196,6 +196,9 @@ class RCConfig:
     alpha_grid: list[float] = field(default_factory=lambda: [0.25, 0.5, 0.75])
     search_model: str = "ConvNeXtTiny"
     search_seed: int = 2026
+    # A7 (sau kết quả A0–A6): w(x) = (1 − ρ)/N + ρ·d(x)/Σd, d = loss B0 dự đoán chéo k-fold trên train
+    rho_grid: list[float] = field(default_factory=lambda: [0.25, 0.5, 0.75])
+    difficulty_folds: int = 5
 
 
 @dataclass
@@ -249,6 +252,8 @@ class EvaluationConfig:
     primary_comparisons: list[list[str]] = field(default_factory=lambda: [["M6_dass", "M1_random"],
                                                                           ["M6_dass", "B2_ros"],
                                                                           ["M6_dass", "B0_imbalanced"]])
+    # phương pháp đặt ra SAU khi xem kết quả: mọi so sánh có nó vào họ Holm riêng "post_hoc"
+    post_hoc_methods: list[str] = field(default_factory=list)
     # Tên hiển thị trong bảng chung (mã nội bộ giữ nguyên trong .npz); `$...$` giữ làm công thức trong .tex.
     method_labels: dict[str, str] = field(default_factory=lambda: dict(METHOD_LABELS))
     # Hai bảng kết quả của bài: {tên bảng: {mã: tên hiển thị}}

@@ -46,6 +46,9 @@ RC_TMU_POOLCOV = "A3_tmu_poolcov"
 RC_MAXMARGIN_RDC = "A4_maxmargin_rdc"
 RC_DASS = "A6_dass_rc"
 RC_SELECTION_METHODS = (RC_RANDOM, RC_TMU, RC_RDC, RC_TMU_POOLCOV, RC_MAXMARGIN_RDC, RC_DASS)
+# A7 (khai báo 09/12/2026, SAU khi xem kết quả test A0–A6): như A6 nhưng RDC có trọng số theo độ khó của ảnh thật.
+# Tách khỏi RC_SELECTION_METHODS để file lựa chọn / kết quả của A0–A6 không đổi.
+RC_DASS_HARD = "A7_dass_rc_hard"
 
 
 # ----------------------------------------------------------------------------------------------- tiện ích khoảng cách
@@ -355,6 +358,22 @@ class RCParams:
     alpha: float = 0.5               # trọng số utility; β = 1 − α
     delta: float = 0.0               # ngưỡng gate
     lam: float = 0.01                # trọng số phần độ phủ log trong RDC
+    rho: float = 0.0                 # A7: phần trọng số theo độ khó trong w(x); 0 -> trọng số đều như A6
+
+
+def difficulty_weights(difficulty: np.ndarray, rho: float, clip_percentile: float = 95.0) -> np.ndarray:
+    """A7: w(x) = (1 − ρ)/N + ρ · d̃(x) / Σ d̃, d̃ = min(d, P_clip(d)); tổng = 1. ρ = 0 -> 1/N (A6).
+    (Không gọi là β: β = 1 − α đã dùng trong hàm mục tiêu.)"""
+    if not 0.0 <= rho <= 1.0:
+        raise ValueError("rho phải trong [0, 1]")
+    d = np.asarray(difficulty, dtype=np.float64)
+    if d.ndim != 1 or len(d) == 0 or not np.isfinite(d).all() or (d < 0).any():
+        raise ValueError("độ khó phải là mảng 1 chiều, hữu hạn, không âm")
+    d = np.minimum(d, np.percentile(d, clip_percentile))
+    uniform = np.full(len(d), 1.0 / len(d))
+    if d.sum() <= 0:
+        return uniform
+    return (1.0 - rho) * uniform + rho * d / d.sum()
 
 
 @dataclass
@@ -371,8 +390,10 @@ class ClassSelection:
 
 def select_class(*, pool_emb: np.ndarray, pool_logit: np.ndarray, real_emb: np.ndarray, real_logit: np.ndarray,
                  cls: int, nc_keep: np.ndarray, k_target: int, params: RCParams, seed: int,
-                 methods: tuple[str, ...] = RC_SELECTION_METHODS, bandwidth_seed: int = 0) -> ClassSelection:
-    """Chạy toàn bộ bước 2–5 cho lớp `cls`; mọi biến thể dùng chung ℰ_c và ngân sách K."""
+                 methods: tuple[str, ...] = RC_SELECTION_METHODS, bandwidth_seed: int = 0,
+                 real_difficulty: np.ndarray | None = None) -> ClassSelection:
+    """Chạy toàn bộ bước 2–5 cho lớp `cls`; mọi biến thể dùng chung ℰ_c và ngân sách K.
+    `real_difficulty` (cùng thứ tự ảnh thật): chỉ cần cho A7."""
     pool_e = l2n(pool_emb)
     real_e = l2n(real_emb)
     m_pool = class_margin(pool_logit, cls)
@@ -409,6 +430,12 @@ def select_class(*, pool_emb: np.ndarray, pool_logit: np.ndarray, real_emb: np.n
             loc = logs[m].order
         elif m == RC_DASS:
             logs[m] = greedy_select(E, T, anchors, budget, params.alpha, h, lam=params.lam)
+            loc = logs[m].order
+        elif m == RC_DASS_HARD:
+            if real_difficulty is None or len(real_difficulty) != len(real_ok):
+                raise ValueError("A7 cần độ khó của từng ảnh thật (cùng thứ tự với real_emb)")
+            w = difficulty_weights(np.asarray(real_difficulty)[real_ok], params.rho)
+            logs[m] = greedy_select(E, T, anchors, budget, params.alpha, h, weights=w, lam=params.lam)
             loc = logs[m].order
         else:
             raise ValueError(f"Phương pháp chọn không hợp lệ: {m}")
