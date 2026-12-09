@@ -1,7 +1,8 @@
 """Stage DASS-RC thiết kế 2 (khai báo 09/12/2026, sau kết quả thiết kế 1): cân bằng 1 : 1 bằng ảnh sinh lớp thiểu số.
 
     rc-bal        (GPU) pool ⌈3g⌉ lớp thiểu số (⌈5g⌉ nếu thiếu ứng viên), NC (Inception-v3, nghi vấn loại tự động
-                  theo SSIM), E_d, gate, chọn C0 / C1 / C4 / C6, train (xáo trộn thường, cùng số bước với B0, B2)
+                  theo SSIM), E_d, gate, chọn C1 / C4 / C6 (sau lọc) + C00 (ngẫu nhiên từ pool thô), train (xáo
+                  trộn thường, cùng số bước với B0, B2)
     rc-bal-probe  (GPU) classifier đã train chấm ảnh SINH lớp đa số (không nhánh nào train trên nó): kiểm tra đường
                   tắt "ảnh GAN -> lớp thiểu số"
 
@@ -24,7 +25,6 @@ from ...selection import IMBALANCED, OVERSAMPLE
 from ...selection.rc import (
     RC_DASS,
     RC_MAXMARGIN_RDC,
-    RC_RANDOM,
     RC_TMU,
     class_margin,
     gate,
@@ -42,9 +42,12 @@ from .rc import _inception, _train, locked_params, pool_size
 
 log = logging.getLogger(__name__)
 
-# mã phương pháp thiết kế 2 -> cách chọn dùng chung với thiết kế 1
-BAL_METHODS = {"C0_random_bal": RC_RANDOM, "C1_tmu_bal": RC_TMU, "C4_maxmargin_rdc_bal": RC_MAXMARGIN_RDC,
-               "C6_dass_rc_bal": RC_DASS}
+# mã phương pháp thiết kế 2 -> cách chọn dùng chung với thiết kế 1 (trên ứng viên sau NC + gate)
+BAL_METHODS = {"C1_tmu_bal": RC_TMU, "C4_maxmargin_rdc_bal": RC_MAXMARGIN_RDC, "C6_dass_rc_bal": RC_DASS}
+# C00: ngẫu nhiên từ POOL THÔ (chỉ loại ảnh trùng pixel với train), không NC trong pool, không SSIM, không gate.
+# Người dùng chốt 09/12/2026 (trước khi xem kết quả thiết kế 2): bỏ C0 (ngẫu nhiên SAU lọc), thay bằng C00.
+RAW_RANDOM = "C00_random_raw_bal"
+ALL_BAL_METHODS = (RAW_RANDOM, *BAL_METHODS)
 BAL_SELECTION = "bal_final"
 
 
@@ -150,13 +153,17 @@ def _write_review(ctx: Context, pool: list[str], train_all: list[str], r, ssim_p
 
 # --------------------------------------------------------------------------------------------------------- chọn ảnh
 def select(cfg: Config, ctx: Context) -> Path:
-    """Chọn g ảnh lớp thiểu số cho C0 / C1 / C4 / C6 -> rc_selections/bal_final.json."""
+    """Chọn g ảnh lớp thiểu số cho C00 / C1 / C4 / C6 -> rc_selections/bal_final.json."""
     layout = ctx.layout
     _, mino, g = deficit(ctx)
     with np.load(layout.rc_bal_cache_npz, allow_pickle=False) as c:
         if int(c["g"]) != g:
             raise RuntimeError(f"rc_bal_cache.npz ứng với g = {int(c['g'])}, split hiện tại g = {g}")
         names = [str(n) for n in c["pool_names"]]
+        raw_ok = np.flatnonzero(~c["nc_pixel"].astype(bool))
+        if len(raw_ok) < g:
+            raise RuntimeError(f"Pool thô chỉ có {len(raw_ok)} ảnh không trùng pixel < g = {g}")
+        raw_pick = np.sort(np.random.default_rng(cfg.seed).choice(raw_ok, size=g, replace=False))
         res = select_class(pool_emb=c["pool_feat"], pool_logit=c["pool_logit"], real_emb=c["real_feat"],
                            real_logit=c["real_logit"], cls=ctx.class_idx(mino), nc_keep=c["nc_keep"], k_target=g,
                            params=locked_params(cfg, layout), seed=cfg.seed,
@@ -168,7 +175,10 @@ def select(cfg: Config, ctx: Context) -> Path:
                 "params": locked_params(cfg, layout).__dict__}
     if res.shortfall:
         log.warning("Thiếu %d ứng viên sau ⌈5g⌉ -> bù bằng ROS (nhân bản ảnh thật lớp %s)", res.shortfall, mino)
-    sel = {m: [names[i] for i in res.selections[rm]] for m, rm in BAL_METHODS.items()}
+    sel = {RAW_RANDOM: [names[i] for i in raw_pick],
+           **{m: [names[i] for i in res.selections[rm]] for m, rm in BAL_METHODS.items()}}
+    raw_meta = {"raw_random_pool": len(raw_ok), "raw_random_passes_gate": int(np.isin(raw_pick, res.eligible).sum())}
+    meta.update(raw_meta)
     out = layout.rc_selections_dir / f"{BAL_SELECTION}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     write_json_atomic(out, {"selections": sel, "meta": meta})
@@ -186,8 +196,9 @@ def _specs(cfg: Config, ctx: Context, selection_file: Path, methods: list[str]) 
                                                    label="_bal").final}
     real_min = ctx.train_paths[mino]
     fill = [real_min[i] for i in oversample_indices(len(real_min), meta["shortfall_ros"], cfg.seed)]
-    return {m: VariantSpec(synth_by_class={mino: [pool[n] for n in saved["selections"][m]]}, extra_real=fill,
-                           sampler="none")
+    # C00 lấy từ pool thô nên luôn đủ g ảnh -> không bù ROS
+    return {m: VariantSpec(synth_by_class={mino: [pool[n] for n in saved["selections"][m]]},
+                           extra_real=[] if m == RAW_RANDOM else fill, sampler="none")
             for m in methods}
 
 
@@ -202,8 +213,8 @@ def train(cfg: Config, model: str, seeds: list[int] | None = None, methods: list
     else:
         prepare(cfg, ctx)          # tự gọi init_tensorflow (sau Inception-v3); gọi lần hai -> TF báo lỗi
     sel = select(cfg, ctx)
-    methods = list(methods or BAL_METHODS)
-    unknown = set(methods) - set(BAL_METHODS)
+    methods = list(methods or ALL_BAL_METHODS)
+    unknown = set(methods) - set(ALL_BAL_METHODS)
     if unknown:
         raise ValueError(f"Phương pháp không thuộc thiết kế 2: {sorted(unknown)}")
     _train(cfg, ctx, model, seeds or cfg.classifier.seeds, _specs(cfg, ctx, sel, methods))
@@ -211,7 +222,7 @@ def train(cfg: Config, model: str, seeds: list[int] | None = None, methods: list
 
 # ----------------------------------------------------------------------------------------------- kiểm tra đường tắt
 def probe(cfg: Config, model: str, n_majority: int = 1000) -> pd.DataFrame:
-    """Classifier đã train (B0, B2, C0–C6; mọi seed có trọng số, trung bình xác suất) chấm: ảnh THẬT lớp đa số / thiểu
+    """Classifier đã train (B0, B2, C00, C1, C4, C6; mọi seed có trọng số, trung bình xác suất) chấm: ảnh THẬT lớp đa số / thiểu
     số của VAL và ảnh SINH lớp đa số (pool lớp đa số của thiết kế 1, ≤ n_majority ảnh; thiết kế 2 không train trên
     ảnh sinh lớp đa số). Đường tắt "ảnh GAN -> lớp thiểu số": p(sinh đa số) cao hơn hẳn p(thật đa số), rõ hơn B0, B2."""
     from sklearn.metrics import roc_auc_score
@@ -230,7 +241,7 @@ def probe(cfg: Config, model: str, n_majority: int = 1000) -> pd.DataFrame:
     sets = {"real_majority": ctx.val_paths[maj], "synth_majority": synth_maj, "real_minority": ctx.val_paths[mino]}
     log.info("Số ảnh: %s", {k: len(v) for k, v in sets.items()})
     rows = []
-    for method in [IMBALANCED, OVERSAMPLE, *BAL_METHODS]:
+    for method in [IMBALANCED, OVERSAMPLE, *ALL_BAL_METHODS]:
         weights = sorted(layout.clf_dir.glob(f"{model}__{method}_k*__s*.weights.h5"))
         if not weights:
             log.warning("Không có trọng số %s -> bỏ qua", method)

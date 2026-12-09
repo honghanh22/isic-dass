@@ -146,13 +146,17 @@ Lệnh: `dass -c configs/server/isic2016_rc.yaml rc-hard --model ConvNeXtTiny --
   train với láng giềng gần nhất của nó (Inception-v3); còn lại giữ. Không chờ xác minh; danh sách + hình cặp ảnh xuất
   ra `results_<run>/rc_bal_nc_review/` để xem lại và báo cáo, không thay đổi lần chạy đã khoá.
 - **Gate** m ≥ 0 (E_d như thiết kế 1).
-- **Chọn g ảnh** từ cùng tập ứng viên, dùng lại η, μ, σ, α, λ đã khoá ở thiết kế 1 (không dò lại):
-  `C0_random_bal` (ngẫu nhiên), `C1_tmu_bal` (top-g TMU), `C4_maxmargin_rdc_bal` (max-margin + RDC),
-  `C6_dass_rc_bal` (TMU + RDC, mốc ảnh thật lớp thiểu số). Khi g lớn hơn nhiều N_thiểu số, facility location bão hoà
+- **Chọn g ảnh**, dùng lại η, μ, σ, α, λ đã khoá ở thiết kế 1 (không dò lại). Từ cùng tập ứng viên sau NC + gate:
+  `C1_tmu_bal` (top-g TMU), `C4_maxmargin_rdc_bal` (max-margin + RDC), `C6_dass_rc_bal` (TMU + RDC, mốc ảnh thật lớp
+  thiểu số). Từ POOL THÔ: `C00_random_raw_bal` (ngẫu nhiên, chỉ loại ảnh trùng pixel với train; không NC trong
+  pool, không SSIM, không gate). Người dùng chốt 09/12/2026, TRƯỚC khi xem kết quả thiết kế 2: bỏ `C0_random_bal`
+  (ngẫu nhiên sau lọc; đã train, .npz chuyển sang `predictions_superseded/design2_C0_dropped/`, không xem, không báo
+  cáo), thay bằng C00. Khi g lớn hơn nhiều N_thiểu số, facility location bão hoà
   sớm nên C6 gần C1: đặc điểm của thiết kế, phải nêu.
 - **Train**: xáo trộn thường (không sampler), `fixed_steps`, BCE, không class weight, không augmentation, chọn epoch
   theo val AP. B0, B2 dùng lại kết quả thiết kế 1 (cùng giao thức).
-- **Giả thuyết (Holm riêng họ `design2_primary`)**: H1 C6 vs B2, H2 C6 vs C0, H3 C6 vs B0. Ablation C6 vs C1, C6 vs C4
+- **Giả thuyết (Holm riêng họ `design2_primary`)**: H1 C6 vs B2, H2 C6 vs C00 (lọc + chọn so với GAN thô), H3 C6
+  vs B0. Ablation C6 vs C1, C6 vs C4
   (họ `design2_exploratory`). Mọi so sánh có phương pháp thiết kế 2 nằm trong họ riêng -> p_holm thiết kế 1 không đổi.
 - **Đường tắt (bắt buộc)**: classifier đã train chấm ảnh SINH lớp đa số (pool lớp đa số của thiết kế 1, không nhánh
   nào của thiết kế 2 train trên nó) và ảnh thật lớp đa số của VAL; đường tắt -> p(lớp thiểu số) của ảnh sinh đa số

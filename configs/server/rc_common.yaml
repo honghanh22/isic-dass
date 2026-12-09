@@ -19,7 +19,7 @@ evaluation:
     - [A7_dass_rc_hard, A6_dass_rc]   # A7 (sau kết quả A0–A6): họ Holm riêng "post_hoc"
     # thiết kế 2 (ảnh sinh chỉ lớp thiểu số đến 1 : 1): họ riêng design2_*
     - [C6_dass_rc_bal, B2_ros]
-    - [C6_dass_rc_bal, C0_random_bal]
+    - [C6_dass_rc_bal, C00_random_raw_bal]
     - [C6_dass_rc_bal, C1_tmu_bal]
     - [C6_dass_rc_bal, C4_maxmargin_rdc_bal]
   # RQ1–RQ3 (khai báo trước): Holm riêng cho họ này
@@ -29,11 +29,12 @@ evaluation:
     - [A6_dass_rc, A4_maxmargin_rdc]
   post_hoc_methods: [A7_dass_rc_hard]
   family_groups:
-    design2:                 # H1 C6 vs B2, H2 C6 vs C0, H3 C6 vs B0 (khai báo 09/12/2026, trước khi chạy)
-      methods: [C0_random_bal, C1_tmu_bal, C4_maxmargin_rdc_bal, C6_dass_rc_bal]
+    design2:                 # H1 C6 vs B2, H2 C6 vs C00, H3 C6 vs B0 (khai báo 09/12/2026, trước khi xem kết quả)
+      # C0 (ngẫu nhiên sau lọc) đã bỏ, vẫn giữ trong `methods` để nếu còn .npz cũ thì không lẫn vào họ thiết kế 1
+      methods: [C00_random_raw_bal, C0_random_bal, C1_tmu_bal, C4_maxmargin_rdc_bal, C6_dass_rc_bal]
       primary:
         - [C6_dass_rc_bal, B2_ros]
-        - [C6_dass_rc_bal, C0_random_bal]
+        - [C6_dass_rc_bal, C00_random_raw_bal]
         - [C6_dass_rc_bal, B0_imbalanced]
   method_labels:
     B0_imbalanced: Imbalanced
@@ -45,7 +46,7 @@ evaluation:
     A4_maxmargin_rdc: Max-margin + RDC
     A6_dass_rc: DASS-RC (Ours)
     A7_dass_rc_hard: DASS-RC + trọng số độ khó (A7)
-    C0_random_bal: GAN-random 1:1 (thiểu số)
+    C00_random_raw_bal: GAN-random pool thô 1:1 (thiểu số)
     C1_tmu_bal: TMU-only 1:1 (thiểu số)
     C4_maxmargin_rdc_bal: Max-margin + RDC 1:1 (thiểu số)
     C6_dass_rc_bal: DASS-RC 1:1 (thiểu số)
@@ -65,7 +66,7 @@ evaluation:
     design2:                 # thiết kế 2: cân bằng 1 : 1 bằng ảnh sinh lớp thiểu số
       B0_imbalanced: Imbalanced
       B2_ros: ROS (1:1)
-      C0_random_bal: GAN-random (1:1)
+      C00_random_raw_bal: GAN-random, pool thô (1:1)
       C1_tmu_bal: TMU-only (1:1)
       C4_maxmargin_rdc_bal: Max-margin + RDC (1:1)
       C6_dass_rc_bal: "DASS-RC (1:1)"
