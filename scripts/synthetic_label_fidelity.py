@@ -82,6 +82,7 @@ def main() -> None:
     for w in weights:
         model, _, preprocess = build_model(judge_model, cfg.classifier)
         model.load_weights(str(w))
+        model.compile(jit_compile=getattr(model, "_dass_jit_compile", "auto"))  # Swin/ViT: không XLA
         log.info("Người chấm: %s", w.name)
         for k, paths in sets.items():
             ds = paths_dataset(paths, cfg.classifier.size, ctx.channels, preprocess, cfg.classifier.batch_size)
