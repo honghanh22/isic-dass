@@ -43,7 +43,10 @@ from . import init_tensorflow, save_metrics
 
 log = logging.getLogger(__name__)
 
-RC_TRAIN_METHODS = (IMBALANCED, OVERSAMPLE, *RC_SELECTION_METHODS)
+# A00 (khai báo 09/12/2026, SAU kết quả thiết kế 1): ngẫu nhiên từ TOÀN BỘ pool thô của mỗi lớp, KHÔNG lọc (không NC,
+# không gate) và KHÔNG chọn -> đo tác dụng của bước lọc (A0 vs A00). Không thuộc RC_SELECTION_METHODS.
+RC_RAW_RANDOM = "A00_random_raw"
+RC_TRAIN_METHODS = (IMBALANCED, OVERSAMPLE, *RC_SELECTION_METHODS, RC_RAW_RANDOM)
 
 
 def class_budget(ctx: Context) -> dict[str, int]:
@@ -190,12 +193,16 @@ def select(cfg: Config, params: RCParams | None = None, methods: tuple[str, ...]
                      pool_duplicate_of=cache[f"{c}__nc_dup_of"])
         idx = {n: i for i, n in enumerate(names)}
         keep = r.keep({idx[n] for n in confirmed.get(c, [])})
+        sel_methods = tuple(m for m in methods if m != RC_RAW_RANDOM)
         res = select_class(pool_emb=cache[f"{c}__pool_feat"], pool_logit=cache[f"{c}__pool_logit"],
                            real_emb=cache[f"{c}__real_feat"], real_logit=cache[f"{c}__real_logit"],
                            cls=ctx.class_idx(c), nc_keep=keep, k_target=k[c], params=params, seed=cfg.seed,
-                           methods=methods, real_difficulty=None if difficulty is None else difficulty[c])
-        for m in methods:
+                           methods=sel_methods, real_difficulty=None if difficulty is None else difficulty[c])
+        for m in sel_methods:
             sel[m][c] = [names[i] for i in res.selections[m]]
+        if RC_RAW_RANDOM in methods:      # cùng ngân sách K_c với các cách chọn khác, lấy từ cả pool chưa lọc
+            raw = np.random.default_rng([cfg.seed, ctx.class_idx(c)]).choice(len(names), size=k[c], replace=False)
+            sel[RC_RAW_RANDOM][c] = [names[i] for i in np.sort(raw)]
         meta["classes"][c] = {"K_c": k[c], "pool": len(names), "after_nc": int(keep.sum()),
                               "eligible": len(res.eligible), "budget": res.budget, "shortfall": res.shortfall,
                               "h": res.h, "mu": res.mu}
@@ -221,7 +228,7 @@ def _specs(ctx: Context, selection_file: Path, methods: list[str], suffix: str =
         n_extra = b.n_real[b.majority] - b.n_real[b.minority]
         specs[OVERSAMPLE] = VariantSpec(extra_real=[real_min[i] for i in oversample_indices(len(real_min), n_extra,
                                                                                              cfg.seed)])
-    rc_methods = [m for m in methods if m in RC_SELECTION_METHODS or m == RC_DASS_HARD]
+    rc_methods = [m for m in methods if m in RC_SELECTION_METHODS or m in (RC_DASS_HARD, RC_RAW_RANDOM)]
     if rc_methods:
         saved = read_json(selection_file)["selections"]
         sizes = pool_size(ctx, cfg.rc.pool_mult)
@@ -255,7 +262,7 @@ def train(cfg: Config, model: str, seeds: list[int] | None = None, methods: list
     if not ctx.layout.rc_params_json.exists():
         raise RuntimeError(f"Chưa khoá tham số ({ctx.layout.rc_params_json}) -> chạy `dass rc-search` trước")
     methods = list(methods or RC_TRAIN_METHODS)
-    sel_file = select(cfg, name="final", ctx=ctx)
+    sel_file = select(cfg, methods=(*RC_SELECTION_METHODS, RC_RAW_RANDOM), name="final", ctx=ctx)
     _train(cfg, ctx, model, seeds or cfg.classifier.seeds, _specs(ctx, sel_file, methods))
 
 

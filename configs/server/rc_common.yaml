@@ -17,6 +17,8 @@ evaluation:
     - [A6_dass_rc, A4_maxmargin_rdc]
     - [A6_dass_rc, A2_rdc]
     - [A7_dass_rc_hard, A6_dass_rc]   # A7 (sau kết quả A0–A6): họ Holm riêng "post_hoc"
+    - [A0_random, A00_random_raw]     # A00 (sau kết quả): tác dụng của LỌC, họ "post_hoc"
+    - [A6_dass_rc, A00_random_raw]    # lọc + chọn so với pool thô, họ "post_hoc"
     # thiết kế 2 (ảnh sinh chỉ lớp thiểu số đến 1 : 1): họ riêng design2_*
     - [C6_dass_rc_bal, B2_ros]
     - [C6_dass_rc_bal, C00_random_raw_bal]
@@ -29,7 +31,7 @@ evaluation:
     - [A6_dass_rc, A1_tmu]
     - [A6_dass_rc, A3_tmu_poolcov]
     - [A6_dass_rc, A4_maxmargin_rdc]
-  post_hoc_methods: [A7_dass_rc_hard]
+  post_hoc_methods: [A7_dass_rc_hard, A00_random_raw]
   family_groups:
     design2:                 # H1 C6 vs B2, H2 C6 vs C00, H3 C6 vs B0 (khai báo 09/12/2026, trước khi xem kết quả)
       methods: [C00_random_raw_bal, C0_random_bal, C1_tmu_bal, C4_maxmargin_rdc_bal, C6_dass_rc_bal]
@@ -47,6 +49,7 @@ evaluation:
     A4_maxmargin_rdc: Max-margin + RDC
     A6_dass_rc: DASS-RC (Ours)
     A7_dass_rc_hard: DASS-RC + trọng số độ khó (A7)
+    A00_random_raw: GAN-random, pool thô (không lọc)
     C00_random_raw_bal: GAN-random pool thô 1:1 (thiểu số)
     C0_random_bal: GAN-random sau lọc 1:1 (thiểu số)
     C1_tmu_bal: TMU-only 1:1 (thiểu số)

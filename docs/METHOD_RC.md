@@ -126,7 +126,16 @@ A7 được đặt ra SAU khi xem kết quả test của A0–A6 và audit §5.2
 
 Lệnh: `dass -c configs/server/isic2016_rc.yaml rc-hard --model ConvNeXtTiny --seeds 2026`, rồi `evaluate`.
 
-### 5.4 Còn để ngỏ
+### 5.4 A00: ngẫu nhiên từ pool thô (khai báo 09/12/2026, SAU kết quả thiết kế 1, TRƯỚC khi chạy A00)
+
+- `A00_random_raw`: mỗi lớp lấy ngẫu nhiên K_c = N_c ảnh từ TOÀN BỘ pool ⌈3·K_c⌉ của thiết kế 1, KHÔNG lọc (không
+  NC, không gate) và KHÔNG chọn; cùng ngân sách, sampler lớp × nguồn, giao thức train như A0–A6. Seed (cfg.seed, chỉ
+  số lớp). Không đổi tập chọn của A0–A6.
+- So sánh: A0 vs A00 (tác dụng của LỌC), A6 vs A00 (lọc + chọn so với pool thô). Mọi so sánh có A00 ở họ Holm riêng
+  `post_hoc` -> p_holm đã báo cáo không đổi.
+- Chạy cho mọi (backbone, seed, bộ dữ liệu) của lưới thiết kế 1, kể cả chạy bù ConvNeXt-T và Swin-T seed 2026.
+
+### 5.5 Còn để ngỏ
 
 - Xác minh "phù hợp bệnh học" bằng một bộ kiểm tra độc lập với E_d và một mẫu ảnh chọn cho bác sĩ xem.
 - Gate vẫn loại mọi ảnh sinh có m < 0, nên A7 chỉ phủ được vùng SÁT ca khó nhất.
