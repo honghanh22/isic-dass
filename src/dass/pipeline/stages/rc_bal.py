@@ -1,7 +1,7 @@
 """Stage DASS-RC thiết kế 2 (khai báo 09/12/2026, sau kết quả thiết kế 1): cân bằng 1 : 1 bằng ảnh sinh lớp thiểu số.
 
     rc-bal        (GPU) pool ⌈3g⌉ lớp thiểu số (⌈5g⌉ nếu thiếu ứng viên), NC (Inception-v3, nghi vấn loại tự động
-                  theo SSIM), E_d, gate, chọn C1 / C4 / C6 (sau lọc) + C00 (ngẫu nhiên từ pool thô), train (xáo
+                  theo SSIM), E_d, gate, chọn C0 / C1 / C4 / C6 (sau lọc) + C00 (ngẫu nhiên từ pool thô), train (xáo
                   trộn thường, cùng số bước với B0, B2)
     rc-bal-probe  (GPU) classifier đã train chấm ảnh SINH lớp đa số (không nhánh nào train trên nó): kiểm tra đường
                   tắt "ảnh GAN -> lớp thiểu số"
@@ -25,6 +25,7 @@ from ...selection import IMBALANCED, OVERSAMPLE
 from ...selection.rc import (
     RC_DASS,
     RC_MAXMARGIN_RDC,
+    RC_RANDOM,
     RC_TMU,
     class_margin,
     gate,
@@ -43,9 +44,10 @@ from .rc import _inception, _train, locked_params, pool_size
 log = logging.getLogger(__name__)
 
 # mã phương pháp thiết kế 2 -> cách chọn dùng chung với thiết kế 1 (trên ứng viên sau NC + gate)
-BAL_METHODS = {"C1_tmu_bal": RC_TMU, "C4_maxmargin_rdc_bal": RC_MAXMARGIN_RDC, "C6_dass_rc_bal": RC_DASS}
+BAL_METHODS = {"C0_random_bal": RC_RANDOM, "C1_tmu_bal": RC_TMU, "C4_maxmargin_rdc_bal": RC_MAXMARGIN_RDC, "C6_dass_rc_bal": RC_DASS}
 # C00: ngẫu nhiên từ POOL THÔ (chỉ loại ảnh trùng pixel với train), không NC trong pool, không SSIM, không gate.
-# Người dùng chốt 09/12/2026 (trước khi xem kết quả thiết kế 2): bỏ C0 (ngẫu nhiên SAU lọc), thay bằng C00.
+# Người dùng chốt 09/12/2026 (trước khi xem kết quả thiết kế 2): thêm C00; C0 (ngẫu nhiên SAU lọc) bỏ rồi đưa lại
+# (cũng trước khi xem kết quả) để tách tác dụng của LỌC (C0 vs C00) và của CHỌN (C6 vs C0).
 RAW_RANDOM = "C00_random_raw_bal"
 ALL_BAL_METHODS = (RAW_RANDOM, *BAL_METHODS)
 BAL_SELECTION = "bal_final"
@@ -153,7 +155,7 @@ def _write_review(ctx: Context, pool: list[str], train_all: list[str], r, ssim_p
 
 # --------------------------------------------------------------------------------------------------------- chọn ảnh
 def select(cfg: Config, ctx: Context) -> Path:
-    """Chọn g ảnh lớp thiểu số cho C00 / C1 / C4 / C6 -> rc_selections/bal_final.json."""
+    """Chọn g ảnh lớp thiểu số cho C00 / C0 / C1 / C4 / C6 -> rc_selections/bal_final.json."""
     layout = ctx.layout
     _, mino, g = deficit(ctx)
     with np.load(layout.rc_bal_cache_npz, allow_pickle=False) as c:
@@ -222,7 +224,7 @@ def train(cfg: Config, model: str, seeds: list[int] | None = None, methods: list
 
 # ----------------------------------------------------------------------------------------------- kiểm tra đường tắt
 def probe(cfg: Config, model: str, n_majority: int = 1000) -> pd.DataFrame:
-    """Classifier đã train (B0, B2, C00, C1, C4, C6; mọi seed có trọng số, trung bình xác suất) chấm: ảnh THẬT lớp đa số / thiểu
+    """Classifier đã train (B0, B2, C00, C0, C1, C4, C6; mọi seed có trọng số, trung bình xác suất) chấm: ảnh THẬT lớp đa số / thiểu
     số của VAL và ảnh SINH lớp đa số (pool lớp đa số của thiết kế 1, ≤ n_majority ảnh; thiết kế 2 không train trên
     ảnh sinh lớp đa số). Đường tắt "ảnh GAN -> lớp thiểu số": p(sinh đa số) cao hơn hẳn p(thật đa số), rõ hơn B0, B2."""
     from sklearn.metrics import roc_auc_score

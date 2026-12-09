@@ -149,9 +149,11 @@ Lệnh: `dass -c configs/server/isic2016_rc.yaml rc-hard --model ConvNeXtTiny --
 - **Chọn g ảnh**, dùng lại η, μ, σ, α, λ đã khoá ở thiết kế 1 (không dò lại). Từ cùng tập ứng viên sau NC + gate:
   `C1_tmu_bal` (top-g TMU), `C4_maxmargin_rdc_bal` (max-margin + RDC), `C6_dass_rc_bal` (TMU + RDC, mốc ảnh thật lớp
   thiểu số). Từ POOL THÔ: `C00_random_raw_bal` (ngẫu nhiên, chỉ loại ảnh trùng pixel với train; không NC trong
-  pool, không SSIM, không gate). Người dùng chốt 09/12/2026, TRƯỚC khi xem kết quả thiết kế 2: bỏ `C0_random_bal`
-  (ngẫu nhiên sau lọc; đã train, .npz chuyển sang `predictions_superseded/design2_C0_dropped/`, không xem, không báo
-  cáo), thay bằng C00. Khi g lớn hơn nhiều N_thiểu số, facility location bão hoà
+  pool, không SSIM, không gate). Cùng tập ứng viên sau lọc còn `C0_random_bal` (ngẫu nhiên). Người dùng chốt
+  09/12/2026, TRƯỚC khi xem kết quả thiết kế 2: thêm C00; C0 bị bỏ rồi đưa lại (vẫn trước khi xem kết quả) để tách tác
+  dụng của LỌC (E3: C0 vs C00) và của CHỌN (E4: C6 vs C0). Đã thử độ phủ "nhiều lần" Σ_x min(Σ_q κ, r) để C6 khác C1
+  (chỉ đo tập chọn, không xem kết quả): không cải thiện (C6 ∩ C1 = 98–100 % với η ∈ {0,5; 1; 2}) vì trong không gian E_d
+  của ISIC kernel hoặc bão hoà (η lớn) hoặc triệt tiêu (η nhỏ) -> KHÔNG áp dụng; giữ RDC như thiết kế 1. Khi g lớn hơn nhiều N_thiểu số, facility location bão hoà
   sớm nên C6 gần C1: đặc điểm của thiết kế, phải nêu.
 - **Train**: xáo trộn thường (không sampler), `fixed_steps`, BCE, không class weight, không augmentation, chọn epoch
   theo val AP. B0, B2 dùng lại kết quả thiết kế 1 (cùng giao thức).

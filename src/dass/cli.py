@@ -81,10 +81,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--model", required=True, help=f"một trong {', '.join(MODEL_NAMES)}")
     p.add_argument("--seeds", type=int, nargs="+", help="mặc định: classifier.seeds")
 
-    p = sub.add_parser("rc-bal", help="DASS-RC thiết kế 2: ảnh sinh CHỈ lớp thiểu số đến 1 : 1, C00/C1/C4/C6, train")
+    p = sub.add_parser("rc-bal", help="DASS-RC thiết kế 2: ảnh sinh CHỈ lớp thiểu số đến 1 : 1, C00/C0/C1/C4/C6, train")
     p.add_argument("--model", required=True, help=f"một trong {', '.join(MODEL_NAMES)}")
     p.add_argument("--seeds", type=int, nargs="+", help="mặc định: classifier.seeds")
-    p.add_argument("--methods", nargs="+", help="mặc định: C00_random_raw_bal C1_tmu_bal C4_maxmargin_rdc_bal C6_dass_rc_bal")
+    p.add_argument("--methods", nargs="+", help="mặc định: C00_random_raw_bal C0_random_bal C1_tmu_bal C4_maxmargin_rdc_bal C6_dass_rc_bal")
     p = sub.add_parser("rc-bal-probe", help="DASS-RC thiết kế 2: classifier chấm ảnh SINH lớp đa số (đường tắt)")
     p.add_argument("--model", required=True, help=f"một trong {', '.join(MODEL_NAMES)}")
 
