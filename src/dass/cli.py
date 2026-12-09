@@ -81,6 +81,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--model", required=True, help=f"một trong {', '.join(MODEL_NAMES)}")
     p.add_argument("--seeds", type=int, nargs="+", help="mặc định: classifier.seeds")
 
+    p = sub.add_parser("rc-bal", help="DASS-RC thiết kế 2: ảnh sinh CHỈ lớp thiểu số đến 1 : 1, chọn C0/C1/C4/C6, train")
+    p.add_argument("--model", required=True, help=f"một trong {', '.join(MODEL_NAMES)}")
+    p.add_argument("--seeds", type=int, nargs="+", help="mặc định: classifier.seeds")
+    p.add_argument("--methods", nargs="+", help="mặc định: C0_random_bal C1_tmu_bal C4_maxmargin_rdc_bal C6_dass_rc_bal")
+    p = sub.add_parser("rc-bal-probe", help="DASS-RC thiết kế 2: classifier chấm ảnh SINH lớp đa số (đường tắt)")
+    p.add_argument("--model", required=True, help=f"một trong {', '.join(MODEL_NAMES)}")
+
     p = sub.add_parser("evaluate", help="metric phân loại + KID/FID (Inception-v3) + bootstrap -> metrics/")
     p.add_argument("--skip-generative", action="store_true", help="bỏ phần KID / FID (không cần GPU)")
 
@@ -217,6 +224,12 @@ def main(argv: list[str] | None = None) -> None:
             rc.search(cfg)
         elif cmd == "rc-hard":
             rc.hard(cfg, args.model, args.seeds)
+        elif cmd == "rc-bal":
+            from .pipeline.stages import rc_bal
+            rc_bal.train(cfg, args.model, args.seeds, args.methods)
+        elif cmd == "rc-bal-probe":
+            from .pipeline.stages import rc_bal
+            print(rc_bal.probe(cfg, args.model).round(4).to_string(index=False))
         else:
             rc.train(cfg, args.model, args.seeds, args.methods)
     elif cmd == "evaluate":

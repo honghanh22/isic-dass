@@ -254,6 +254,8 @@ class EvaluationConfig:
                                                                           ["M6_dass", "B0_imbalanced"]])
     # phương pháp đặt ra SAU khi xem kết quả: mọi so sánh có nó vào họ Holm riêng "post_hoc"
     post_hoc_methods: list[str] = field(default_factory=list)
+    # họ kiểm định riêng (vd thiết kế 2): {tên: {"methods": [...], "primary": [[m, vs], ...]}}
+    family_groups: dict[str, dict] = field(default_factory=dict)
     # Tên hiển thị trong bảng chung (mã nội bộ giữ nguyên trong .npz); `$...$` giữ làm công thức trong .tex.
     method_labels: dict[str, str] = field(default_factory=lambda: dict(METHOD_LABELS))
     # Hai bảng kết quả của bài: {tên bảng: {mã: tên hiển thị}}

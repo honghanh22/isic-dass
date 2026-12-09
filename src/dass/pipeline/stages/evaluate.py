@@ -55,7 +55,7 @@ def evaluate_classification(cfg: Config, layout: Layout) -> tuple[pd.DataFrame, 
                      compare_pairs(probs, ev.comparisons, ev.n_bootstrap, cfg.seed, ev.baseline_method,
                                    ev.primary_metric)], ignore_index=True)
     if len(cmp):
-        save_metrics(layout, "significance_vs_baseline", add_holm(mark_family(cmp, ev.primary_comparisons, ev.post_hoc_methods)))
+        save_metrics(layout, "significance_vs_baseline", add_holm(mark_family(cmp, ev.primary_comparisons, ev.post_hoc_methods, ev.family_groups)))
     log.info("Phân loại: %d lần chạy, %d nhóm (model × phương pháp)", len(runs), len(summary))
     return runs, probs
 
@@ -89,7 +89,7 @@ def evaluate_subgroups(cfg: Config, layout: Layout, probs: dict) -> None:
             summ_all.append(sg.subgroup_summary(runs))
             cmp_all.append(sg.subgroup_comparisons(probs, files, attr, col, ev.baseline_method, ev.comparisons,
                                                    ev.n_bootstrap, cfg.seed, ev.primary_comparisons,
-                                                   ev.post_hoc_methods))
+                                                   ev.post_hoc_methods, ev.family_groups))
             key = next(iter(files))
             ref_all.append(sg.attribute_only_auc(probs[key][0], files[key], attr, col))
         share = _attribute_share(cfg, layout, split, attr, col)

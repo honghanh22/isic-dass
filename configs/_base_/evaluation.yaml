@@ -18,6 +18,8 @@ evaluation:
     - [M6_dass, B0_imbalanced]
   # Phương pháp đặt ra SAU khi xem kết quả: so sánh có nó vào họ Holm riêng "post_hoc" (không đổi p_holm đã báo cáo)
   post_hoc_methods: []
+  # Họ kiểm định riêng (vd thiết kế 2 của DASS-RC): {tên: {methods: [...], primary: [[m, vs], ...]}}
+  family_groups: {}
   # Tên hiển thị trong các bảng chung; mã nội bộ (.npz, selections.json) giữ nguyên -> đổi tên chỉ cần chạy lại
   # `report`. `$...$`: công thức trong .tex.
   method_labels:

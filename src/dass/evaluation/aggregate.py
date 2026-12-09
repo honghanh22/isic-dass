@@ -151,16 +151,23 @@ def _compare(model: str, k: float, method: str, lam: str, cur: dict[int, tuple],
 
 
 def mark_family(cmp: pd.DataFrame, primary: list[list[str]] | None,
-                post_hoc: list[str] | tuple[str, ...] = ()) -> pd.DataFrame:
+                post_hoc: list[str] | tuple[str, ...] = (), groups: dict[str, dict] | None = None) -> pd.DataFrame:
     """Cột `family`: "primary" nếu (method, vs) là giả thuyết chính khai báo trước; "post_hoc" nếu một vế là phương
     pháp đặt ra SAU khi xem kết quả (`post_hoc`) -> họ Holm riêng, không làm đổi p_holm của các so sánh đã báo cáo;
-    còn lại "exploratory"."""
+    còn lại "exploratory".
+    `groups` ({tên: {"methods": [...], "primary": [[m, vs], ...]}}, vd thiết kế 2): so sánh có một vế thuộc
+    `methods` -> họ "<tên>_primary" / "<tên>_exploratory", tách khỏi mọi họ khác (xét TRƯỚC các quy tắc trên)."""
     if cmp.empty:
         return cmp
     keys = {tuple(p) for p in (primary or [])}
     late = set(post_hoc)
+    grp = [(name, set(g.get("methods", [])), {tuple(p) for p in g.get("primary", [])})
+           for name, g in (groups or {}).items()]
 
     def fam(m: str, v: str) -> str:
+        for name, members, prim in grp:
+            if m in members or v in members:
+                return f"{name}_primary" if (m, v) in prim else f"{name}_exploratory"
         if (m, v) in keys:
             return "primary"
         return "post_hoc" if m in late or v in late else "exploratory"

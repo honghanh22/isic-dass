@@ -64,9 +64,11 @@ class Layout:
         self.rc_selections_dir = self.data_dir / "rc_selections"
         self.rc_difficulty_npz = self.data_dir / "rc_difficulty.npz"       # A7: độ khó ảnh thật train (k-fold B0)
         self.rc_hard_json = self.data_dir / "rc_hard.json"                 # A7: ρ đã khoá
+        self.rc_bal_cache_npz = self.data_dir / "rc_bal_cache.npz"         # thiết kế 2: pool lớp thiểu số + NC + E_d
         self.rc_nc_dir = self.results_dir / "rc_nc_review"                 # ảnh nghi vấn để xác minh
         self.rc_search_pred_dir = self.results_dir / "rc_search_predictions"   # chỉ val, không dự đoán test
         self.rc_difficulty_dir = self.results_dir / "rc_difficulty_predictions"  # A7: B0 từng fold (không test)
+        self.rc_bal_nc_dir = self.results_dir / "rc_bal_nc_review"         # thiết kế 2: ảnh nghi vấn NC (xem lại)
         self.dicom_metadata_csv = self.data_dir / "dicom_metadata.csv"   # nguồn DICOM: tư thế chụp, giới tính, tuổi
 
         # ---- cục bộ (/content) ----

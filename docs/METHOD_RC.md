@@ -131,7 +131,40 @@ Lệnh: `dass -c configs/server/isic2016_rc.yaml rc-hard --model ConvNeXtTiny --
 - Xác minh "phù hợp bệnh học" bằng một bộ kiểm tra độc lập với E_d và một mẫu ảnh chọn cho bác sĩ xem.
 - Gate vẫn loại mọi ảnh sinh có m < 0, nên A7 chỉ phủ được vùng SÁT ca khó nhất.
 
-## 6. Lệnh
+## 6. Thiết kế 2: cân bằng bằng ảnh sinh lớp thiểu số (khai báo 09/12/2026, TRƯỚC khi chạy)
+
+Đặt ra SAU khi xem kết quả thiết kế 1 (§1–§5), vì thiết kế 1 không dùng ảnh sinh để cân bằng tập dữ liệu (tỉ lệ giữ
+4–7 : 1, cân bằng nhờ sampler) và không vượt baseline. A7 tạm dừng. Thiết kế 1 giữ nguyên, báo cáo là phân tích bổ sung.
+
+- **Ngân sách**: chỉ lớp thiểu số nhận ảnh sinh, g = N_đa số − N_thiểu số -> tập train 1 : 1 theo số ảnh. Lớp đa số
+  không có ảnh sinh.
+- **Pool**: ⌈3g⌉ ảnh thô (cùng quy tắc k = 3 của thiết kế 1), GAN và latent seed như thiết kế 1, thư mục riêng
+  `pool_<lớp>_bal`. Ứng viên hợp lệ < g -> sinh lại với ⌈5g⌉; vẫn thiếu -> chọn hết ứng viên, phần thiếu bù bằng ROS
+  (nhân bản ảnh thật lớp thiểu số), ghi số lượng.
+- **NC** (Inception-v3, τ = Q_0.01 như thiết kế 1): trùng pixel với train và trùng trong pool -> loại. Ảnh nghi vấn
+  (< τ) -> loại TỰ ĐỘNG nếu SSIM (ảnh xám, luminance PIL) với ảnh train gần nhất > P99 SSIM của các cặp ảnh thật
+  train với láng giềng gần nhất của nó (Inception-v3); còn lại giữ. Không chờ xác minh; danh sách + hình cặp ảnh xuất
+  ra `results_<run>/rc_bal_nc_review/` để xem lại và báo cáo, không thay đổi lần chạy đã khoá.
+- **Gate** m ≥ 0 (E_d như thiết kế 1).
+- **Chọn g ảnh** từ cùng tập ứng viên, dùng lại η, μ, σ, α, λ đã khoá ở thiết kế 1 (không dò lại):
+  `C0_random_bal` (ngẫu nhiên), `C1_tmu_bal` (top-g TMU), `C4_maxmargin_rdc_bal` (max-margin + RDC),
+  `C6_dass_rc_bal` (TMU + RDC, mốc ảnh thật lớp thiểu số). Khi g lớn hơn nhiều N_thiểu số, facility location bão hoà
+  sớm nên C6 gần C1: đặc điểm của thiết kế, phải nêu.
+- **Train**: xáo trộn thường (không sampler), `fixed_steps`, BCE, không class weight, không augmentation, chọn epoch
+  theo val AP. B0, B2 dùng lại kết quả thiết kế 1 (cùng giao thức).
+- **Giả thuyết (Holm riêng họ `design2_primary`)**: H1 C6 vs B2, H2 C6 vs C0, H3 C6 vs B0. Ablation C6 vs C1, C6 vs C4
+  (họ `design2_exploratory`). Mọi so sánh có phương pháp thiết kế 2 nằm trong họ riêng -> p_holm thiết kế 1 không đổi.
+- **Đường tắt (bắt buộc)**: classifier đã train chấm ảnh SINH lớp đa số (pool lớp đa số của thiết kế 1, không nhánh
+  nào của thiết kế 2 train trên nó) và ảnh thật lớp đa số của VAL; đường tắt -> p(lớp thiểu số) của ảnh sinh đa số
+  cao hơn hẳn ảnh thật đa số, so với B0, B2. Kèm sensitivity trên ảnh dương thật của test và audit margin / độ phủ.
+- **Không làm** thí nghiệm theo kích thước dữ liệu (GAN đã train trên toàn bộ ảnh thật -> giảm ảnh thật sẽ rò rỉ).
+- **Thứ tự** (người dùng chốt): ISIC, ConvNeXt-T, seed 2026 trước; phân tích rồi mới quyết định RSNA, PCam (phải
+  nêu khi báo cáo). Không chỉnh thiết kế 2 sau khi xem test.
+
+Lệnh: `dass -c configs/server/isic2016_rc.yaml rc-bal --model ConvNeXtTiny --seeds 2026` (pool, NC, gate, chọn,
+train), `rc-bal-probe --model ConvNeXtTiny`, rồi `evaluate --skip-generative`.
+
+## 7. Lệnh
 
 ```bash
 dass -c configs/server/isic2016_rc.yaml rc-prepare      # GPU: pool, NC, E_d -> rc_cache.npz

@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.5.0 — DASS-RC thiết kế 2: cân bằng 1 : 1 bằng ảnh sinh lớp thiểu số (khai báo 09/12/2026, trước khi chạy)
+Người dùng chốt sau kết quả thiết kế 1 (thiết kế 1 không dùng ảnh sinh để cân bằng dữ liệu, không vượt baseline).
+Thiết kế 1 và A7 không đổi (bảng kiểm định ISIC tính lại trùng file đã báo cáo).
+- `pipeline/stages/rc_bal.py` + lệnh `rc-bal`, `rc-bal-probe`: g = N_đa số − N_thiểu số; pool ⌈3g⌉ lớp thiểu số
+  (`pool_<lớp>_bal`, ⌈5g⌉ nếu thiếu, vẫn thiếu -> bù ROS); NC Inception-v3 với ảnh nghi vấn loại tự động khi SSIM >
+  P99 cặp ảnh thật gần nhất (`rc_bal_nc_review/` để xem lại); gate; chọn C0 / C1 / C4 / C6 bằng tham số đã khoá của
+  thiết kế 1; train xáo trộn thường, fixed_steps; probe đường tắt trên ảnh sinh lớp đa số.
+- `selection/rc.py`: `gray_ssim`, `ssim_screen`.
+- Đánh giá: `evaluation.family_groups` -> họ Holm `design2_primary` (H1 C6 vs B2, H2 C6 vs C0, H3 C6 vs B0) và
+  `design2_exploratory`, tách khỏi họ của thiết kế 1; bảng `design2`.
+- `docs/METHOD_RC.md` §6.
+
 ## 2.4.0 — DASS-RC A7: RDC có trọng số theo độ khó ảnh thật (khai báo 09/12/2026, SAU kết quả A0–A6)
 Người dùng chốt: thêm A7, chạy trước ISIC + ConvNeXt-T + seed 2026. A0–A6 không đổi (kiểm chứng trên ISIC: tập chọn
 trùng `final.json`; bảng kiểm định tính lại trùng file đã báo cáo).

@@ -156,6 +156,33 @@ def nc_check(pool_feats: np.ndarray, train_feats: np.ndarray, tau: float, pool_h
 
 
 # ---------------------------------------------------------------------------------------------------- margin + gate
+def gray_ssim(a: np.ndarray, b: np.ndarray) -> float:
+    """SSIM giữa hai ảnh uint8 (H, W[, C]) trên ảnh xám luminance (như PIL "L"); khác kích thước -> resize b."""
+    from PIL import Image
+    from skimage.metrics import structural_similarity
+
+    def gray(x: np.ndarray) -> Image.Image:
+        x = np.asarray(x)
+        if x.ndim == 3 and x.shape[2] == 1:
+            x = x[..., 0]
+        return Image.fromarray(x).convert("L")
+
+    ga, gb = gray(a), gray(b)
+    if gb.size != ga.size:
+        gb = gb.resize(ga.size, Image.BILINEAR)
+    return float(structural_similarity(np.asarray(ga), np.asarray(gb), data_range=255))
+
+
+def ssim_screen(suspect: np.ndarray, ssim_to_nearest: np.ndarray, threshold: float) -> np.ndarray:
+    """Thiết kế 2: ảnh nghi vấn bị loại tự động khi SSIM với ảnh train gần nhất > ngưỡng (P99 cặp ảnh thật);
+    ảnh không nghi vấn không bị xét. Trả mặt nạ LOẠI."""
+    suspect = np.asarray(suspect, dtype=bool)
+    v = np.asarray(ssim_to_nearest, dtype=np.float64)
+    if v.shape != suspect.shape:
+        raise ValueError("ssim_to_nearest phải cùng kích thước với suspect")
+    return suspect & np.isfinite(v) & (v > threshold)
+
+
 def class_margin(logit: np.ndarray, cls: int) -> np.ndarray:
     """Sigmoid một logit z: m_1 = z, m_0 = −z."""
     z = np.asarray(logit, dtype=np.float64).reshape(-1)

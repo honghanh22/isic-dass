@@ -210,3 +210,19 @@ def test_a7_moves_toward_hard_real_images():
     assert hard_share(res.selections[RC_DASS_HARD]) > hard_share(res.selections[RC_DASS])
     with pytest.raises(ValueError):
         select_class(**kw, params=RCParams(rho=0.5), methods=(RC_DASS_HARD,))
+
+
+# ------------------------------------------------------------------------------------------------ thiết kế 2: NC SSIM
+def test_gray_ssim_and_screen():
+    from dass.selection.rc import gray_ssim, ssim_screen
+
+    rng = np.random.default_rng(0)
+    a = rng.integers(0, 255, size=(32, 32, 3), dtype=np.uint8)
+    assert gray_ssim(a, a) == pytest.approx(1.0)
+    assert gray_ssim(a, rng.integers(0, 255, size=(32, 32, 3), dtype=np.uint8)) < 0.2
+    assert gray_ssim(a[..., :1], a[..., :1]) == pytest.approx(1.0)            # ảnh 1 kênh
+    sus = np.array([True, True, False, True])
+    out = ssim_screen(sus, np.array([0.9, 0.5, 0.99, np.nan]), threshold=0.7)
+    np.testing.assert_array_equal(out, [True, False, False, False])        # không nghi vấn -> không xét
+    with pytest.raises(ValueError):
+        ssim_screen(sus, np.zeros(3), 0.5)
