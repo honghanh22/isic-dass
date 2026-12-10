@@ -156,6 +156,12 @@ Lệnh: `dass -c configs/server/isic2016_rc.yaml rc-hard --model ConvNeXtTiny --
   batch là ảnh sinh). ConvNeXt-T / Swin-T dùng LayerNorm, không bị ảnh hưởng.
 - Thử: `classifier.bn_freeze: true` (BatchNorm cố định, thống kê ImageNet), ResNet50, B0, seed 2026, chọn epoch theo
   val AP như cũ; so đường val AP theo epoch với cấu hình gốc. Chỉ để chẩn đoán; kết quả chính không đổi.
+- Kết quả thử (ISIC, 9 phương pháp × seed 2026, 2027): BatchNorm cố định cho val AP cao hơn ở 8/9 phương pháp;
+  epoch tốt nhất 2–16 (thay vì 1–2). (Test, xem SAU khi chọn theo val: các nhánh ảnh sinh +0,05–0,07 AP, B0 không đổi.)
+- **Chốt (người dùng, 10/12/2026, SAU khi xem test ISIC):** cấu hình ResNet50 chính = `bn_freeze: true`, ft_lr 1e-5,
+  mọi thứ khác giữ nguyên, thư mục `--tag bnfz`. Chạy: RSNA seed 2026, 2027 -> seed 2028 (ISIC, RSNA) -> PCam.
+  ResNet50 BatchNorm cập nhật (ISIC seed 2026, 2027) giữ làm đối chứng; dò ft_lr (5.4b) dừng, báo cáo là không giúp.
+  Phải nêu trong bài là thay đổi sau khi xem kết quả và báo cáo cả hai cấu hình.
 
 ### 5.5 Còn để ngỏ
 
