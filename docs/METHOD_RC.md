@@ -161,7 +161,9 @@ Lệnh: `dass -c configs/server/isic2016_rc.yaml rc-hard --model ConvNeXtTiny --
 - **Chốt (người dùng, 10/12/2026, SAU khi xem test ISIC):** cấu hình ResNet50 chính = `bn_freeze: true`, ft_lr 1e-5,
   mọi thứ khác giữ nguyên, thư mục `--tag bnfz`. Chạy: RSNA seed 2026, 2027 -> seed 2028 (ISIC, RSNA) -> PCam.
   ResNet50 BatchNorm cập nhật (ISIC seed 2026, 2027) giữ làm đối chứng; dò ft_lr (5.4b) dừng, báo cáo là không giúp.
-  Phải nêu trong bài là thay đổi sau khi xem kết quả và báo cáo cả hai cấu hình.
+  Phải nêu trong bài là thay đổi sau khi xem kết quả.
+- Người dùng chốt (10/12/2026): mọi bảng / so sánh ResNet50 CHỈ dùng BatchNorm cố định (`results_<run>_bnfz`); ResNet50
+  BatchNorm cập nhật không đưa vào so sánh (artefact giữ nguyên, chỉ nhắc trong phần phương pháp như lý do đổi).
 
 ### 5.5 Còn để ngỏ
 
