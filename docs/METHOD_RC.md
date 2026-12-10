@@ -149,6 +149,14 @@ Lệnh: `dass -c configs/server/isic2016_rc.yaml rc-hard --model ConvNeXtTiny --
   seed 2026 với 1e-5 để dò. Lưới ResNet50 (2026–2028) dùng lr đã chọn. Kết quả lr gốc ISIC giữ nguyên và báo cáo. Đây là thay đổi sau khi xem kết
   quả, phải nêu trong bài. PCam: chưa áp dụng.
 
+### 5.4c ResNet50: BatchNorm khi fine-tune (khai báo 10/12/2026, SAU kết quả ISIC, TRƯỚC khi chạy)
+
+- Kiểm tra code (Keras 3.15): `base(inputs, training=False)` KHÔNG giữ BatchNorm ở chế độ inference khi `model.fit`;
+  mọi kết quả ResNet50 đã chạy đều fine-tune với BatchNorm CẬP NHẬT thống kê theo batch (batch 16; thiết kế 1: nửa
+  batch là ảnh sinh). ConvNeXt-T / Swin-T dùng LayerNorm, không bị ảnh hưởng.
+- Thử: `classifier.bn_freeze: true` (BatchNorm cố định, thống kê ImageNet), ResNet50, B0, seed 2026, chọn epoch theo
+  val AP như cũ; so đường val AP theo epoch với cấu hình gốc. Chỉ để chẩn đoán; kết quả chính không đổi.
+
 ### 5.5 Còn để ngỏ
 
 - Xác minh "phù hợp bệnh học" bằng một bộ kiểm tra độc lập với E_d và một mẫu ảnh chọn cho bác sĩ xem.

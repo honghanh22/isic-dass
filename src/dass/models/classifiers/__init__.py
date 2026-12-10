@@ -18,7 +18,9 @@ def _head(base, image_size: int, dropout: float, preprocess: Callable) -> Built:
     from tensorflow.keras import layers
 
     inputs = tf.keras.Input(shape=(image_size, image_size, 3))
-    x = base(inputs, training=False)          # BatchNorm luôn ở chế độ inference khi fine-tune
+    # Keras 3: `training=False` ở đây KHÔNG giữ BatchNorm ở chế độ inference khi fine-tune (model.fit gọi với
+    # training=True -> BatchNorm cập nhật thống kê theo batch; kiểm tra 10/12/2026). Muốn cố định: classifier.bn_freeze.
+    x = base(inputs, training=False)
     x = layers.Dropout(dropout)(x)
     outputs = layers.Dense(1, activation="sigmoid", dtype="float32")(x)
     return tf.keras.Model(inputs, outputs), base, preprocess

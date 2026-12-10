@@ -13,6 +13,8 @@ classifier:
   weight_decay: 0.0001
   dropout: 0.3
   early_stop_patience: 8
+  # true: BatchNorm cố định (inference, thống kê ImageNet) khi fine-tune; false: cập nhật theo batch (mặc định)
+  bn_freeze: false
   # Chọn epoch (classifier + E_d) theo ROC-AUC trên val (1.12.0, người dùng quyết định): khớp chỉ số chính của bài,
   # không phụ thuộc ngưỡng (công bằng giữa M0 mất cân bằng và biến thể cân bằng), ít nhiễu hơn val_macro_recall
   # (ISIC val chỉ 25 ca dương).

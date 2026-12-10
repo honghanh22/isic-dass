@@ -226,6 +226,9 @@ class ClassifierConfig:
     weight_decay: float = 1e-4
     dropout: float = 0.3
     early_stop_patience: int = 8
+    # true: khi fine-tune, mọi BatchNorm của backbone đặt trainable=False -> chế độ inference, giữ thống kê ImageNet
+    # (phân tích thêm 10/12/2026). false (mặc định, mọi kết quả chính): BatchNorm cập nhật thống kê theo batch.
+    bn_freeze: bool = False
     seeds: list[int] = field(default_factory=lambda: [2026, 2027, 2028])
     monitor: str = "val_auc"
     # true: mọi phương pháp train CÙNG số update — mỗi epoch = ceil(số ảnh THẬT train / batch_size) bước, dữ liệu lặp

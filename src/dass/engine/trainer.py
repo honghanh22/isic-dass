@@ -75,6 +75,15 @@ def _fit_resumable(model, train_ds, val_ds, *, epochs: int, class_weight: dict |
               steps_per_epoch=steps_per_epoch, verbose=2)
 
 
+def _unfreeze(base, clf: ClassifierConfig) -> None:
+    """Mở backbone để fine-tune; `clf.bn_freeze`: giữ mọi BatchNorm ở chế độ inference (thống kê ImageNet)."""
+    base.trainable = True
+    if clf.bn_freeze:
+        for layer in base._flatten_layers(include_self=False):
+            if isinstance(layer, tf.keras.layers.BatchNormalization):
+                layer.trainable = False
+
+
 def fit_two_stage(model, base, train_ds, val_ds, *, clf: ClassifierConfig, class_weight: dict | None,
                   ckpt_path: Path, head_epochs: int, ft_epochs: int, with_pr_auc: bool = True,
                   resume_dir: Path | None = None, steps_per_epoch: int | None = None) -> tuple[int, dict]:
@@ -96,7 +105,7 @@ def fit_two_stage(model, base, train_ds, val_ds, *, clf: ClassifierConfig, class
     head = model.fit(train_ds, validation_data=val_ds, epochs=head_epochs, class_weight=class_weight,
                      steps_per_epoch=steps_per_epoch, verbose=2)
 
-    base.trainable = True
+    _unfreeze(base, clf)
     model.compile(optimizer=tf.keras.optimizers.AdamW(clf.ft_lr, weight_decay=clf.weight_decay),
                   loss="binary_crossentropy", jit_compile=getattr(model, "_dass_jit_compile", "auto"),
                   metrics=training_metrics(with_pr_auc))
@@ -136,7 +145,7 @@ def _fit_two_stage_resumable(model, base, train_ds, val_ds, *, clf: ClassifierCo
                        backup_dir=resume_dir / "backup_head", extra_callbacks=[rec], steps_per_epoch=steps_per_epoch)
         model.save_weights(str(head_done))       # head luôn chạy đủ head_epochs như bản không resume
 
-    base.trainable = True
+    _unfreeze(base, clf)
     model.compile(optimizer=tf.keras.optimizers.AdamW(clf.ft_lr, weight_decay=clf.weight_decay),
                   loss="binary_crossentropy", jit_compile=getattr(model, "_dass_jit_compile", "auto"),
                   metrics=training_metrics(with_pr_auc))
