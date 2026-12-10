@@ -145,7 +145,8 @@ Lệnh: `dass -c configs/server/isic2016_rc.yaml rc-hard --model ConvNeXtTiny --
   theo **val AP** (hoà -> lr lớn hơn). Không nhìn test khi chọn. Nếu lr khác 1e-5 thắng: train lại cả 9 phương pháp ×
   seed 2026, 2027, 2028 với lr đó, thư mục riêng (`--tag rlr3e6` / `rlr1e6`, `--set classifier.ft_lr=…`). Mọi tham
   số khác giữ nguyên.
-- Báo cáo CẢ HAI cấu hình ResNet50 (lr gốc và lr dò); kết quả lr gốc không bị thay. Đây là thay đổi sau khi xem kết
+- ResNet50 với lr gốc KHÔNG chạy tiếp (người dùng chốt 10/12): ISIC giữ seed 2026, 2027 đã có; RSNA chỉ chạy B0
+  seed 2026 với 1e-5 để dò. Lưới ResNet50 (2026–2028) dùng lr đã chọn. Kết quả lr gốc ISIC giữ nguyên và báo cáo. Đây là thay đổi sau khi xem kết
   quả, phải nêu trong bài. PCam: chưa áp dụng.
 
 ### 5.5 Còn để ngỏ
