@@ -135,6 +135,19 @@ Lệnh: `dass -c configs/server/isic2016_rc.yaml rc-hard --model ConvNeXtTiny --
   `post_hoc` -> p_holm đã báo cáo không đổi.
 - Chạy cho mọi (backbone, seed, bộ dữ liệu) của lưới thiết kế 1, kể cả chạy bù ConvNeXt-T và Swin-T seed 2026.
 
+### 5.4b ResNet50: dò ft_lr (khai báo 10/12/2026, SAU khi xem kết quả ISIC 2 seed, TRƯỚC khi chạy)
+
+- Lý do (từ log train, không từ test): với ft_lr = 1e-5 dùng chung, ResNet50 đạt val AP cao nhất ở epoch fine-tune
+  1–2 trong 17/18 lần chạy ISIC (train loss giảm < 0,15 sau 5 epoch, val AP giảm liên tục) -> overfit ngay khi mở
+  backbone; ConvNeXt-T / Swin-T học 3–24 epoch. BatchNorm (backbone luôn `training=False`) và đường tắt ảnh GAN
+  (shortcut probe thiết kế 1: không có) đã được loại trừ.
+- Quy trình: chỉ ResNet50, mỗi bộ dữ liệu (ISIC, RSNA) dò ft_lr ∈ {1e-5 (gốc), 3e-6, 1e-6} bằng B0, seed 2026, chọn
+  theo **val AP** (hoà -> lr lớn hơn). Không nhìn test khi chọn. Nếu lr khác 1e-5 thắng: train lại cả 9 phương pháp ×
+  seed 2026, 2027, 2028 với lr đó, thư mục riêng (`--tag rlr3e6` / `rlr1e6`, `--set classifier.ft_lr=…`). Mọi tham
+  số khác giữ nguyên.
+- Báo cáo CẢ HAI cấu hình ResNet50 (lr gốc và lr dò); kết quả lr gốc không bị thay. Đây là thay đổi sau khi xem kết
+  quả, phải nêu trong bài. PCam: chưa áp dụng.
+
 ### 5.5 Còn để ngỏ
 
 - Xác minh "phù hợp bệnh học" bằng một bộ kiểm tra độc lập với E_d và một mẫu ảnh chọn cho bác sĩ xem.
